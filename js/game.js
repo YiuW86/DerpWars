@@ -40,7 +40,7 @@ const CHARS = [
            hits: { 2: { dmg: 8, range: 230, kb: 380 }, 4: { dmg: 8, range: 250, kb: 540 } } } },
   { id: 'frog', name: 'SHIELD FROG', refFacing: 'L', speed: 420, jump: 1500,
     atk: { times: [0.06, 0.1, 0.08, 0.1, 0.1, 0.14], cooldown: 0.2, shoot: { 2: 'shield' }, holdFrame: 3 } },
-  { id: 'cat', name: 'PAPER CAT', refFacing: 'R', speed: 430, jump: 1350,
+  { id: 'cat', name: 'PAPER CAT', refFacing: 'L', speed: 430, jump: 1350,
     atk: { times: [0.06, 0.09, 0.09, 0.07, 0.1, 0.14], cooldown: 0.2, shoot: { 3: 'plane' } } },
 ];
 const CHAR_BY_ID = Object.fromEntries(CHARS.map(c => [c.id, c]));
@@ -76,9 +76,16 @@ function loadImage(key, src) {
     i.src = src;
   });
 }
-const music = new Audio('assets/audio/select_theme.mp3');
-music.loop = true;
+const TRACKS = { select: new Audio('assets/audio/select_theme.mp3'), battle: new Audio('assets/audio/battle_theme.mp3') };
+Object.values(TRACKS).forEach(a => { a.loop = true; a.preload = 'auto'; });
+let music = TRACKS.select;
 music.volume = 0.7;
+// Switch to another song (starts it from the top) or just change the volume of the current one.
+function playMusic(name, volume) {
+  if (music !== TRACKS[name]) { music.pause(); music = TRACKS[name]; music.currentTime = 0; }
+  music.volume = volume; wantMusic = true;
+  if (anyInputSeen && music.paused) music.play().catch(() => {});
+}
 
 // Short synthesized sound effects (no files needed).
 let actx = null;
@@ -304,19 +311,19 @@ let scene = null;
 function go(next) { scene = next; scene.enter && scene.enter(); }
 
 // Remember choices between scenes.
-const game = { picks: [null, null], cpu: false, map: 0 };
+const game = { picks: [null, null], cpu: false, map: 0, mode: 'cpu' };
 
 // --- Character select ------------------------------------------------------
 const SelectScene = {
   enter() {
     this.cursor = [0, 6];
     this.locked = [false, false];
-    this.joined = [true, false];   // player 2 joins by pressing a button
-    this.cpu = false;
+    // In VS PC and practice the right side is the computer: a CPU or a training dummy.
+    this.cpu = game.mode !== 'pvp';
+    this.joined = [true, this.cpu];   // in player vs player, player 2 joins by pressing a button
     this.t = 0; this.doneT = 0;
     this.randomShow = [0, 0];
-    wantMusic = true; music.volume = 0.7;
-    if (anyInputSeen && music.paused) music.play().catch(() => {});
+    playMusic('select', 0.7);
     input[1].cpu = null;
   },
   pickFor(p) { return this.cursor[p] === 7 ? CHARS[this.randomShow[p]].id : CHARS[this.cursor[p]].id; },
@@ -324,40 +331,33 @@ const SelectScene = {
     this.t += dt;
     for (let p = 0; p < 2; p++) {
       if (this.cursor[p] === 7 && !this.locked[p]) this.randomShow[p] = Math.floor(this.t * 12 + p * 3) % CHARS.length;
+      if (p === 1 && this.cpu) continue;
       if (p === 1 && !this.joined[1]) {
-        if (ACTIONS.some(a => pressed(1, a)) || phoneConnected(1)) {
-          this.joined[1] = true; this.cpu = false; this.locked[1] = false; sfx('lock');
-        }
+        if (ACTIONS.some(a => pressed(1, a)) || phoneConnected(1)) { this.joined[1] = true; this.locked[1] = false; sfx('lock'); }
         continue;
       }
-      // A phone that connects for player 2 replaces the CPU.
-      if (p === 1 && this.cpu && phoneConnected(1)) { this.cpu = false; this.locked[1] = false; this.cursor[1] = 6; }
-      if (p === 1 && this.cpu) continue;
       if (!this.locked[p]) {
         if (pressed(p, 'left')) { this.cursor[p] = (this.cursor[p] + 7) % 8; sfx('move'); }
         if (pressed(p, 'right')) { this.cursor[p] = (this.cursor[p] + 1) % 8; sfx('move'); }
-        if (pressed(p, 'confirm')) {
+        if (pressed(p, 'confirm') && this.t > 0.2) {
           if (this.cursor[p] === 7) this.randomShow[p] = Math.floor(Math.random() * CHARS.length);
           this.locked[p] = true; sfx('lock');
-        }
+        } else if (pressed(p, 'back') && p === 0) { sfx('back'); go(MenuScene); return; }
       } else if (pressed(p, 'back')) {
         this.locked[p] = false; sfx('back');
-        if (p === 0 && this.cpu) { this.cpu = false; this.joined[1] = false; this.locked[1] = false; this.cursor[1] = 6; }
       }
     }
-    // Solo play: after locking in, player 1 presses confirm again to fight the CPU.
-    if (this.locked[0] && !this.joined[1] && pressed(0, 'confirm') && this.lockedAt0 !== undefined && this.t - this.lockedAt0 > 0.2) {
-      this.cpu = true; this.joined[1] = true; this.locked[1] = true;
-      this.cursor[1] = 7; this.randomShow[1] = Math.floor(Math.random() * CHARS.length); sfx('lock');
+    // The computer side picks a random fighter as soon as player 1 locks in.
+    if (this.cpu) {
+      if (this.locked[0] && !this.locked[1]) { this.cursor[1] = 7; this.randomShow[1] = Math.floor(Math.random() * CHARS.length); }
+      this.locked[1] = this.locked[0];
     }
-    if (this.locked[0] && this.lockedAt0 === undefined) this.lockedAt0 = this.t;
-    if (!this.locked[0]) this.lockedAt0 = undefined;
 
     if (this.locked[0] && this.locked[1]) {
       this.doneT += dt;
       if (this.doneT > 0.9) {
         game.picks = [this.pickFor(0), this.pickFor(1)];
-        game.cpu = this.cpu;
+        game.cpu = game.mode === 'cpu';
         go(MapScene);
       }
     } else this.doneT = 0;
@@ -385,7 +385,7 @@ const SelectScene = {
       ctx.shadowColor = P_COLORS[p]; ctx.shadowBlur = 25;
       roundRect(x - 4 + p * 8, y - 4 + p * 8, w + 8 - p * 16, h + 8 - p * 16, 16); ctx.stroke();
       ctx.restore();
-      const label = p === 1 && this.cpu ? 'CPU' : (p + 1) + 'P';
+      const label = p === 1 && this.cpu ? CPU_NAME() : (p + 1) + 'P';
       text(label, x + (p ? w - 34 : 34), y - 26, 40, P_COLORS[p]);
     }
     // Big characters on the platforms, facing each other.
@@ -395,7 +395,12 @@ const SelectScene = {
       if (p === 1 && !this.joined[1]) {
         text('PRESS ANY BUTTON', px, py - 230, 46, '#fff');
         text('TO JOIN', px, py - 175, 46, '#fff');
-        if (this.locked[0]) text('or 1P: press ATTACK again for CPU', px, py - 100, 30, '#ffe066');
+        text('or scan the 2P code with a phone', px, py - 100, 30, '#ffe066');
+        continue;
+      }
+      if (p === 1 && this.cpu && !this.locked[1]) {
+        text(game.mode === 'practice' ? 'TRAINING DUMMY' : 'CPU', px, py - 230, 56, '#fff');
+        text('picks after you', px, py - 170, 36, '#ffe066');
         continue;
       }
       const id = this.pickFor(p);
@@ -406,16 +411,59 @@ const SelectScene = {
       text(nm, px, py + 37, 40, this.locked[p] ? '#ffe066' : '#fff');
       if (this.locked[p]) {
         ctx.save(); ctx.translate(px, py - 190); ctx.rotate(-0.12);
-        text(p === 1 && this.cpu ? 'CPU READY!' : 'READY!', 0, 0, 80, P_COLORS[p], 'center', '#fff', 12);
+        text(p === 1 && this.cpu ? CPU_NAME() + ' READY!' : 'READY!', 0, 0, 80, P_COLORS[p], 'center', '#fff', 12);
         ctx.restore();
       }
     }
     drawPhonePanel(0, 100, 290);
+    if (game.mode === 'pvp') drawPhonePanel(1, W - 100, 290);
+    text(MODES.find(m => m.id === game.mode).name + '   ·   B / BACK: MENU', 30, H - 24, 26, 'rgba(255,255,255,0.75)', 'left');
+    text('P: FULLSCREEN', W - 20, H - 24, 22, 'rgba(255,255,255,0.6)', 'right');
+  },
+};
+
+// --- Main menu: pick a mode ---------------------------------------------------
+const MODES = [
+  { id: 'practice', name: 'PRACTICE', desc: 'Try your moves on a dummy. No timer, no KO.' },
+  { id: 'cpu', name: 'VS PC', desc: 'One player against the computer. Best of 3.' },
+  { id: 'pvp', name: 'PLAYER VS PLAYER', desc: 'Two players on one screen. Best of 3.' },
+];
+const CPU_NAME = () => (game.mode === 'practice' ? 'DUMMY' : 'CPU');
+const MenuScene = {
+  enter() { this.sel = Math.max(0, MODES.findIndex(m => m.id === game.mode)); this.t = 0; playMusic('select', 0.7); input[1].cpu = null; },
+  update(dt) {
+    this.t += dt;
+    if (anyPressed('up')) { this.sel = (this.sel + MODES.length - 1) % MODES.length; sfx('move'); }
+    if (anyPressed('down')) { this.sel = (this.sel + 1) % MODES.length; sfx('move'); }
+    // The very first button press only wakes the game up (music); it doesn't pick a mode.
+    const awake = this.awake; this.awake = anyInputSeen;
+    if (anyPressed('confirm') && this.t > 0.25 && awake) { game.mode = MODES[this.sel].id; sfx('lock'); go(SelectScene); }
+  },
+  draw() {
+    drawCover(IMG.select);
+    ctx.fillStyle = 'rgba(10,5,30,0.72)'; ctx.fillRect(0, 0, W, H);
+    const bob = Math.sin(this.t * 2) * 8;
+    text('DERPWARS', W / 2, 190 + bob, 170, '#ffe066', 'center', '#3a1260', 22);
+    // Two fighters on the sides, facing each other.
+    drawPortrait(CHARS[Math.floor(this.t / 3) % CHARS.length].id, 300, 980, 520, 'R');
+    drawPortrait(CHARS[(Math.floor(this.t / 3) + 3) % CHARS.length].id, W - 300, 980, 520, 'L');
+    const bw = 760, bh = 120, x = W / 2 - bw / 2;
+    MODES.forEach((m, i) => {
+      const y = 360 + i * 165, sel = i === this.sel;
+      ctx.save();
+      if (sel) { ctx.shadowColor = '#ffe066'; ctx.shadowBlur = 30; }
+      ctx.fillStyle = sel ? '#ff8a1f' : 'rgba(40,20,80,0.9)'; roundRect(x, y, bw, bh, 28); ctx.fill();
+      ctx.lineWidth = sel ? 10 : 5; ctx.strokeStyle = sel ? '#ffe066' : '#8a6aff'; ctx.stroke();
+      ctx.restore();
+      text(m.name, W / 2, y + 52, sel ? 62 : 54, '#fff', 'center', '#3a1260', 10);
+      text(m.desc, W / 2, y + 98, 26, sel ? '#fff7d0' : '#c8b8ff', 'center', 'rgba(0,0,0,0.5)', 4);
+    });
+    text('UP / DOWN: CHOOSE      A / ATTACK: START', W / 2, 880, 34, '#ffe066');
+    drawPhonePanel(0, 100, 290);
     drawPhonePanel(1, W - 100, 290);
     if (!anyInputSeen) {
-      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, H / 2 - 90, W, 180);
-      text('DERPWARS', W / 2, H / 2 - 30, 90, '#ffe066');
-      text('PRESS ANY BUTTON TO START', W / 2, H / 2 + 45, 44, '#fff');
+      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, H / 2 - 90, W, 180);
+      text('PRESS ANY BUTTON TO START', W / 2, H / 2 + 15, 60, '#fff');
     }
     text('P: FULLSCREEN', W - 20, H - 24, 22, 'rgba(255,255,255,0.6)', 'right');
   },
@@ -461,6 +509,14 @@ const MapScene = {
 // --- Fight -----------------------------------------------------------------
 const GROUND = 950, LEFT = 90, RIGHT = W - 90, GRAVITY = 3400, BODY_H = 300;
 const ROUND_TIME = 60, WINS_NEEDED = 2;
+// Movement tuning.
+const DOUBLE_JUMP = 0.85;     // second jump height, as a share of the first
+const AIR_HANG = 1.4;         // seconds of slowed falling per airborne trip while attacking in the air
+const AIR_COOL = 0.35;        // air attacks recover this much faster, so you can chain them
+const SMASH_RUN = 0.55;       // seconds of running one way before the next attack becomes a smash
+const SMASH_SPEED = 2900;     // launch speed of a smash
+const BOUNCE_KEEP = 0.62;     // share of speed kept after each wall / floor / ceiling bounce
+const CEILING = 140;
 
 class Fighter {
   constructor(id, p, x) {
@@ -474,7 +530,10 @@ class Fighter {
     this.state = 'idle'; this.t = 0; this.animT = 0;
     this.facing = this.p === 0 ? 1 : -1;
     this.cool = 0; this.flash = 0; this.firedSet = new Set(); this.shieldOut = false;
+    this.airJumps = 0; this.hang = AIR_HANG; this.runT = 0; this.runDir = 0;
+    this.smash = false; this.spin = 0; this.bounces = 0; this.tumbling = false;
   }
+  get smashReady() { return this.runT >= SMASH_RUN && this.grounded; }
   get grounded() { return this.y >= GROUND - 0.5; }
   box() { return { x: this.x - BODY_H * 0.22, y: this.y - BODY_H * 0.85, w: BODY_H * 0.44, h: BODY_H * 0.85 }; }
   set(state) { this.state = state; this.t = 0; this.animT = 0; }
@@ -492,14 +551,29 @@ class Fighter {
     if (canAct && free) {
       let dir = (held(p, 'right') ? 1 : 0) - (held(p, 'left') ? 1 : 0);
       const sp = this.c.speed * (this.state === 'air' ? 0.9 : 1);
-      this.vx = dir * sp;
+      // Running the same way for a while charges a smash.
+      if (this.grounded && dir && dir === this.runDir) this.runT += dt;
+      else if (this.grounded) this.runT = 0;
+      this.runDir = dir;
+      this.vx = dir * sp * (this.smashReady ? 1.25 : 1);
+      if (this.smashReady && Math.random() < dt * 30) fight.fx.push({ x: this.x - dir * 60, y: GROUND - 10, vx: -dir * 200, vy: -150 - Math.random() * 150, t: 0, life: 0.3, color: '#e8dcc0', r: 8 + Math.random() * 8 });
       if (this.grounded) {
         const next = dir ? 'walk' : (this.state === 'land' ? 'land' : 'idle');
         if (next !== this.state) this.set(next);
       }
-      if (pressed(p, 'jump') && this.grounded) { this.set('jumpStart'); this.vx *= 0.5; }
+      if (pressed(p, 'jump') && this.grounded) { this.set('jumpStart'); this.vx *= 0.5; this.runT = 0; }
+      else if (pressed(p, 'jump') && this.state === 'air' && this.airJumps < 1) {
+        // Double jump.
+        this.airJumps++; this.vy = -this.c.jump * DOUBLE_JUMP; this.set('air'); sfx('jump');
+        fight.burst(this.x, this.y, '#ffffff', 8);
+      }
       else if (pressed(p, 'attack') && this.cool <= 0 && !(this.c.atk.shoot && this.shieldOut)) {
-        this.set('attack'); this.firedSet.clear(); this.atkFrame = 0; if (this.grounded) this.vx = 0;
+        this.smash = this.smashReady;
+        if (this.smash) { this.facing = dir || this.facing; sfx('lock'); }
+        this.set('attack'); this.firedSet.clear(); this.atkFrame = 0;
+        if (this.smash) this.vx = this.facing * this.c.speed * 1.4; // lunge forward
+        else if (this.grounded) this.vx = 0;
+        this.runT = 0;
       }
     } else if (!canAct && free) this.vx = 0;
 
@@ -507,24 +581,54 @@ class Fighter {
       case 'jumpStart':
         if (this.t > 0.08) { this.vy = -this.c.jump; this.y -= 1; this.set('air'); sfx('jump'); }
         break;
-      case 'attack': this.updateAttack(dt, fight, opp); break;
+      case 'attack':
+        if (this.smash) this.vx *= Math.pow(0.08, dt);
+        this.updateAttack(dt, fight, opp); break;
       case 'hurt':
         this.vx *= Math.pow(0.02, dt);
         if (this.t > 0.38 && this.grounded) this.set('idle');
         break;
-      case 'ko': this.vx *= Math.pow(0.05, dt); break;
+      case 'launched':
+        this.spin += this.vx * dt / 90;
+        if (this.grounded) this.vx *= Math.pow(0.15, dt); // floor friction
+        if (this.grounded && Math.abs(this.vx) < 160 && this.t > 0.4) { this.spin = 0; this.tumbling = false; this.set('idle'); }
+        break;
+      case 'ko':
+        if (this.tumbling) this.spin += this.vx * dt / 90;
+        if (this.grounded) this.vx *= Math.pow(0.05, dt);
+        break;
     }
 
-    // Physics.
+    // Physics. Attacking in the air slows the fall (hang time), for a limited time per jump.
+    const flying = this.state === 'launched' || (this.state === 'ko' && this.tumbling);
+    let g = GRAVITY;
+    if (this.state === 'attack' && !this.grounded && this.hang > 0) {
+      this.hang -= dt;
+      g = GRAVITY * 0.12;
+      if (this.vy > 120) this.vy *= Math.pow(0.002, dt);
+    } else if (flying) g = GRAVITY * 0.7;
     if (!this.grounded || this.vy < 0) {
-      this.vy += GRAVITY * dt;
+      this.vy += g * dt;
       this.y += this.vy * dt;
+      if (flying && this.y < CEILING && this.vy < 0) { this.y = CEILING; this.vy = -this.vy * BOUNCE_KEEP; this.bounce(fight, this.x, CEILING - 40); }
       if (this.y >= GROUND) {
-        this.y = GROUND; this.vy = 0;
-        if (this.state === 'air') this.set('land');
+        this.y = GROUND;
+        if (flying && this.vy > 500) { this.vy = -this.vy * BOUNCE_KEEP * 0.7; this.y -= 1; this.bounce(fight, this.x, GROUND); }
+        else this.vy = 0;
+        if (this.grounded) {
+          this.airJumps = 0; this.hang = AIR_HANG;
+          if (this.state === 'air') this.set('land');
+        }
       }
     }
-    this.x = Math.max(LEFT, Math.min(RIGHT, this.x + this.vx * dt));
+    this.x += this.vx * dt;
+    if (flying && (this.x < LEFT || this.x > RIGHT)) {
+      // Wall bounce: lose some speed each time.
+      this.x = this.x < LEFT ? LEFT : RIGHT;
+      this.vx = -this.vx * BOUNCE_KEEP; this.vy *= BOUNCE_KEEP;
+      this.bounce(fight, this.x + (this.x === LEFT ? -50 : 50), this.y - BODY_H * 0.5);
+    }
+    this.x = Math.max(LEFT, Math.min(RIGHT, this.x));
     if (this.state === 'land' && this.t > 0.12) this.set('idle');
     this.shownHp += (this.hp - this.shownHp) * Math.min(1, dt * 6);
   }
@@ -547,12 +651,28 @@ class Fighter {
       if (hit) {
         sfx('swing');
         const hb = { x: this.facing > 0 ? this.x : this.x - hit.range, y: this.y - BODY_H * 0.85, w: hit.range, h: BODY_H * 0.8 };
-        if (overlap(hb, opp.box())) fight.hit(this, opp, hit.dmg, hit.kb * this.facing, opp.x, this.y - BODY_H * 0.5);
+        if (this.smash) hb.w += 60, hb.x -= this.facing > 0 ? 0 : 60; // a little extra reach for the lunge
+        if (overlap(hb, opp.box())) {
+          fight.hit(this, opp, hit.dmg * (this.smash ? 1.5 : 1), hit.kb * this.facing, opp.x, this.y - BODY_H * 0.5, this.smash);
+          if (this.smash) this.smash = false; // only the first hit of the combo launches
+        }
       }
       const shot = a.shoot && a.shoot[idx];
-      if (shot) fight.spawn(this, shot);
+      if (shot) { fight.spawn(this, shot, this.smash); this.smash = false; }
     }
-    if (idx >= 6) { this.set(this.grounded ? 'idle' : 'air'); this.cool = a.cooldown; }
+    if (idx >= 6) {
+      const inAir = !this.grounded;
+      this.set(inAir ? 'air' : 'idle'); this.smash = false;
+      this.cool = a.cooldown * (inAir ? AIR_COOL : 1);
+    }
+  }
+
+  bounce(fight, x, y) {
+    this.bounces++;
+    const speed = Math.hypot(this.vx, this.vy);
+    fight.burst(x, y, '#ffe066', Math.min(20, 6 + speed / 150));
+    fight.shake = Math.min(26, speed / 110);
+    sfx('hit');
   }
 
   frameIndex() {
@@ -562,6 +682,7 @@ class Fighter {
       case 'walk': return 6 + fps(6, 12);
       case 'attack': return 12 + (this.atkFrame || 0);
       case 'hurt': return 18;
+      case 'launched': return 18;
       case 'victory': return 19;
       case 'ko': return 20;
       case 'jumpStart': return 21;
@@ -576,7 +697,18 @@ class Fighter {
     const lift = Math.max(0, GROUND - this.y);
     ctx.save(); ctx.globalAlpha = 0.35 * Math.max(0.3, 1 - lift / 500); ctx.fillStyle = '#000';
     ctx.beginPath(); ctx.ellipse(this.x, GROUND + 6, 95 * Math.max(0.5, 1 - lift / 800), 18, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-    drawFrame(this.id, this.frameIndex(), this.x, this.y, BODY_H, this.facing, this.flash);
+    // Glow while a smash is charged.
+    if (this.smashReady && ['walk', 'idle'].includes(this.state)) {
+      ctx.save(); ctx.globalAlpha = 0.35 + 0.2 * Math.sin(performance.now() / 60);
+      ctx.fillStyle = '#ffcc33'; ctx.beginPath(); ctx.ellipse(this.x, this.y - BODY_H * 0.45, BODY_H * 0.42, BODY_H * 0.55, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
+    if (this.spin) {
+      // Tumble around the body's middle while flying.
+      const cy = this.y - BODY_H * 0.45;
+      ctx.save(); ctx.translate(this.x, cy); ctx.rotate(this.spin); ctx.translate(-this.x, -cy);
+      drawFrame(this.id, this.frameIndex(), this.x, this.y, BODY_H, this.facing, this.flash);
+      ctx.restore();
+    } else drawFrame(this.id, this.frameIndex(), this.x, this.y, BODY_H, this.facing, this.flash);
   }
 }
 
@@ -585,39 +717,55 @@ function overlap(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y 
 const FightScene = {
   enter() {
     this.f = [new Fighter(game.picks[0], 0, 520), new Fighter(game.picks[1], 1, W - 520)];
-    input[1].cpu = game.cpu ? {} : null;
+    // VS PC: the CPU drives player 2. Practice: the dummy gets "nothing pressed", so it stands still.
+    input[1].cpu = game.mode === 'pvp' ? null : Object.fromEntries(ACTIONS.map(a => [a, false]));
     this.cpuState = { t: 0, retreat: 0 };
     this.round = 1; this.startRound();
-    music.volume = 0.3; wantMusic = true;
-    if (anyInputSeen && music.paused) music.play().catch(() => {});
+    playMusic('battle', 0.6);
     this.paused = false;
   },
   startRound() {
     this.f.forEach(f => f.reset());
-    this.proj = []; this.fx = []; this.shake = 0;
+    this.proj = []; this.fx = []; this.popups = []; this.shake = 0;
     this.phase = 'intro'; this.pt = 0; this.timer = ROUND_TIME; this.banner = '';
   },
-  spawn(owner, kind) {
+  spawn(owner, kind, smash = false) {
     const P = PROJ[kind];
     const x = owner.x + owner.facing * BODY_H * 0.35, y = owner.y - BODY_H * P.y;
-    this.proj.push({ kind, owner, x, y, vx: P.speed * owner.facing, vy: 0, t: 0, dist: 0, hitDone: false, returning: false, spin: 0 });
+    this.proj.push({ kind, owner, x, y, vx: P.speed * owner.facing * (smash ? 1.3 : 1), vy: 0, t: 0, dist: 0, hitDone: false, returning: false, spin: 0, smash });
     if (kind === 'shield') owner.shieldOut = true;
     sfx(kind === 'rocket' ? 'boom' : 'shoot');
     if (kind === 'rocket') { owner.vx = -owner.facing * 380; this.burst(x, y, '#ffcc33', 10); }
   },
-  hit(att, def, dmg, kb, x, y) {
+  hit(att, def, dmg, kb, x, y, smash = false) {
     if (def.state === 'ko') return;
-    def.hp = Math.max(0, def.hp - dmg);
-    def.flash = 1; def.vx = kb; def.vy = -380; def.y -= 1;
+    def.hp = Math.max(0, Math.round(def.hp - dmg));
+    const prevVx = def.vx;
+    def.flash = 1; def.y -= 1;
     def.facing = kb > 0 ? -1 : 1;
-    def.set('hurt');
-    this.burst(x, y, '#fff3a0', 14);
-    this.shake = Math.min(18, 6 + dmg);
-    sfx('hit');
-    if (def.hp <= 0) this.ko(att, def);
+    def.smash = false; def.runT = 0;
+    if (smash) {
+      // Smash: fly across the stage and bounce off the walls.
+      def.vx = Math.sign(kb) * SMASH_SPEED; def.vy = -1250;
+      def.bounces = 0; def.spin = 0.01; def.tumbling = true;
+      def.set('launched');
+      this.burst(x, y, '#ff8a1f', 30); this.burst(x, y, '#ffffff', 14);
+      this.shake = 30; this.popups.push({ text: 'SMASH!', x, y: y - 80, t: 0 });
+      sfx('boom');
+    } else {
+      def.vx = kb; def.vy = -380;
+      if (def.state !== 'launched') def.set('hurt'); // a hit mid-flight keeps the tumble going
+      else def.vx = (prevVx + kb) * 0.5;
+      this.burst(x, y, '#fff3a0', 14);
+      this.shake = Math.min(18, 6 + dmg);
+      sfx('hit');
+    }
+    if (game.mode === 'practice') { def.refill = 1.5; return; } // no KO in practice
+    if (def.hp <= 0) this.ko(att, def, smash);
   },
-  ko(winner, loser) {
-    loser.set('ko'); loser.vx = (loser.x < winner.x ? -1 : 1) * 700; loser.vy = -700; loser.y -= 1;
+  ko(winner, loser, smashed = false) {
+    loser.set('ko');
+    if (!smashed) { loser.vx = (loser.x < winner.x ? -1 : 1) * 700; loser.vy = -700; loser.y -= 1; loser.tumbling = false; loser.spin = 0; }
     winner.wins++; this.phase = 'ko'; this.pt = 0; this.banner = 'K.O.!';
     this.winner = winner; sfx('ko'); this.shake = 24;
   },
@@ -651,12 +799,16 @@ const FightScene = {
       return;
     }
     if (anyPressed('start')) { this.paused = true; return; }
-    if (input[1].cpu) input[1].cpu = this.phase === 'fight' ? this.cpu(dt) : {};
+    if (game.mode === 'cpu') input[1].cpu = this.phase === 'fight' ? this.cpu(dt) : {};
     this.pt += dt;
     const [a, b] = this.f;
+    const practice = game.mode === 'practice';
     if (this.phase === 'intro') {
-      this.banner = this.pt < 1.1 ? 'ROUND ' + this.round : 'FIGHT!';
+      this.banner = this.pt < 1.1 ? (practice ? 'PRACTICE' : 'ROUND ' + this.round) : (practice ? 'GO!' : 'FIGHT!');
       if (this.pt > 1.7) { this.phase = 'fight'; this.banner = ''; }
+    } else if (practice) {
+      // Health refills a moment after the last hit.
+      for (const f of this.f) if (f.refill > 0 && (f.refill -= dt) <= 0) f.hp = 100;
     } else if (this.phase === 'fight') {
       this.timer -= dt;
       if (this.timer <= 0) {
@@ -677,13 +829,15 @@ const FightScene = {
     a.update(dt, this, b); b.update(dt, this, a);
     // Fighters push each other apart.
     const gap = a.x - b.x, minGap = BODY_H * 0.38;
-    if (Math.abs(gap) < minGap && Math.abs(a.y - b.y) < BODY_H * 0.6 && a.state !== 'ko' && b.state !== 'ko') {
+    if (Math.abs(gap) < minGap && Math.abs(a.y - b.y) < BODY_H * 0.6 && ![a.state, b.state].some(s => s === 'ko' || s === 'launched')) {
       const push = (minGap - Math.abs(gap)) / 2 * (gap >= 0 ? 1 : -1);
       a.x = Math.max(LEFT, Math.min(RIGHT, a.x + push)); b.x = Math.max(LEFT, Math.min(RIGHT, b.x - push));
     }
     this.updateProjectiles(dt);
     for (const e of this.fx) { e.t += dt; e.x += e.vx * dt; e.y += e.vy * dt; e.vy += 1400 * dt; }
     this.fx = this.fx.filter(e => e.t < e.life);
+    for (const pu of this.popups) { pu.t += dt; pu.y -= 120 * dt; }
+    this.popups = this.popups.filter(pu => pu.t < 0.9);
     this.shake = Math.max(0, this.shake - dt * 60);
   },
   updateProjectiles(dt) {
@@ -706,7 +860,8 @@ const FightScene = {
       if (!pr.hitDone && target.state !== 'ko' && this.phase === 'fight' &&
           pr.x + P.r > tb.x && pr.x - P.r < tb.x + tb.w && pr.y + P.r > tb.y && pr.y - P.r < tb.y + tb.h) {
         pr.hitDone = true;
-        this.hit(pr.owner, target, P.dmg, P.kb * Math.sign(pr.vx || 1), pr.x, pr.y);
+        this.hit(pr.owner, target, P.dmg * (pr.smash ? 1.5 : 1), P.kb * Math.sign(pr.vx || 1), pr.x, pr.y, pr.smash);
+        pr.smash = false;
         if (pr.kind === 'rocket') { this.burst(pr.x, pr.y, '#ff8a1f', 26); sfx('boom'); }
         if (pr.kind !== 'shield') pr.dead = true;
       }
@@ -761,7 +916,7 @@ const FightScene = {
       const grad = ctx.createLinearGradient(0, y, 0, y + barH);
       grad.addColorStop(0, f.hp > 30 ? '#7dff6a' : '#ff6a3d'); grad.addColorStop(1, f.hp > 30 ? '#24b84a' : '#c4261a');
       ctx.fillStyle = grad; const hx = i === 0 ? x : x + barW - w; if (w > 0) { roundRect(hx, y, w, barH, 10); ctx.fill(); }
-      const label = (i === 1 && game.cpu ? 'CPU · ' : (i + 1) + 'P · ') + f.c.name;
+      const label = (i === 1 && game.mode !== 'pvp' ? CPU_NAME() + ' · ' : (i + 1) + 'P · ') + f.c.name;
       text(label, i === 0 ? x : x + barW, y + barH + 40, 34, P_COLORS[i], i === 0 ? 'left' : 'right');
       for (let k = 0; k < WINS_NEEDED; k++) {
         const cx = i === 0 ? x + barW - 20 - k * 40 : x + 20 + k * 40;
@@ -770,7 +925,11 @@ const FightScene = {
       }
     });
     ctx.fillStyle = 'rgba(20,10,40,0.8)'; roundRect(W / 2 - 70, 40, 140, 100, 18); ctx.fill();
-    text(String(Math.ceil(this.timer)), W / 2, 92, 66, this.timer < 10 ? '#ff6a3d' : '#fff');
+    if (game.mode === 'practice') {
+      text('∞', W / 2, 92, 80, '#fff');
+      ctx.fillStyle = 'rgba(20,10,40,0.7)'; roundRect(W / 2 - 700, H - 82, 1400, 60, 20); ctx.fill();
+      text('JUMP TWICE: DOUBLE JUMP   ·   ATTACK IN THE AIR: HANG + COMBO   ·   RUN, THEN ATTACK: SMASH!', W / 2, H - 52, 28, '#ffe066');
+    } else text(String(Math.ceil(this.timer)), W / 2, 92, 66, this.timer < 10 ? '#ff6a3d' : '#fff');
   },
   draw() {
     ctx.save();
@@ -783,6 +942,11 @@ const FightScene = {
     for (const e of this.fx) {
       ctx.globalAlpha = 1 - e.t / e.life; ctx.fillStyle = e.color;
       ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    for (const pu of this.popups) {
+      ctx.globalAlpha = Math.min(1, (0.9 - pu.t) * 4);
+      text(pu.text, Math.max(200, Math.min(W - 200, pu.x)), pu.y, 110 + Math.max(0, 50 - pu.t * 250), '#ff8a1f', 'center', '#3a1260', 14);
     }
     ctx.globalAlpha = 1;
     ctx.restore();
@@ -829,7 +993,7 @@ async function boot() {
   CHARS.forEach(c => { jobs.push(loadImage(c.id, `assets/sprites/${c.id}.png`)); jobs.push(loadImage(c.id + '_portrait', `assets/sprites/${c.id}_portrait.png`)); });
   await Promise.all(jobs);
   try { startPhoneHost(); } catch (e) { console.warn('phone controllers unavailable', e); phoneNet = 'unavailable'; }
-  go(SelectScene);
+  go(MenuScene);
   requestAnimationFrame(frame);
 }
 boot();

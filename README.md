@@ -24,7 +24,25 @@ Press **P** for fullscreen. Browsers only allow music after the first key press 
 | Keyboard back | G | Backspace or K |
 | Keyboard pause | Esc | Esc |
 
-**Playing alone:** lock in your fighter, then press attack again to fight the CPU.
+## Modes
+
+The game opens on a menu (up / down to choose, A or attack to start):
+
+- **Practice:** fight a training dummy that stands still. No timer and no KO; its health refills a moment after you stop hitting it.
+- **VS PC:** one player against the computer, best of 3. The CPU picks a random fighter after you lock in.
+- **Player vs Player:** two players, best of 3. Player 2 joins by pressing any button or scanning the 2P phone code.
+
+Press B / back on the character select screen to return to the menu.
+
+## Moves
+
+- **Double jump:** press jump again in the air.
+- **Air combo:** attack in the air. While attacking you fall very slowly (about 1.4 seconds of hang time per jump), and air attacks recover faster, so you can chain them.
+- **Smash:** run in one direction for about half a second (a yellow glow and dust show it's charged), then attack. The hit launches the other player across the stage, where they bounce off the walls, floor and ceiling, losing speed with each bounce. Ranged fighters' shots launch too.
+
+## Music
+
+`assets/audio/select_theme.mp3` plays on the menu and select screens, `assets/audio/battle_theme.mp3` during fights.
 
 ## Phones as gamepads
 
