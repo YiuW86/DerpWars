@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>DerpWars Controller</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1a0f2e; color: #fff;
+    font-family: "Arial Black", "Trebuchet MS", sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; background: var(--pc); }
+  header .who { font-size: 22px; letter-spacing: 1px; }
+  header .status { font-size: 13px; font-family: sans-serif; font-weight: bold; opacity: 0.95; }
+  main { flex: 1; display: flex; align-items: center; justify-content: space-between; padding: 12px 4vw; gap: 12px; }
+  .dpad { display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); width: min(46vw, 62vh); aspect-ratio: 1; gap: 6px; }
+  .btn { display: flex; align-items: center; justify-content: center; border-radius: 18px; background: #3b2a63;
+    border: 4px solid #5b4593; font-size: 30px; color: #fff; box-shadow: 0 6px 0 #120a22; transition: transform .04s; }
+  .btn.on { transform: translateY(4px); box-shadow: 0 2px 0 #120a22; filter: brightness(1.5); }
+  .dpad .u { grid-area: 1 / 2; } .dpad .l { grid-area: 2 / 1; } .dpad .r { grid-area: 2 / 3; } .dpad .d { grid-area: 3 / 2; }
+  .middle { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .small { width: 110px; height: 52px; font-size: 16px; border-radius: 26px; }
+  .face { position: relative; width: min(46vw, 62vh); aspect-ratio: 1; }
+  .face .btn { position: absolute; width: 46%; height: 46%; border-radius: 50%; flex-direction: column; font-size: 34px; }
+  .face .btn small { font-size: 13px; letter-spacing: 1px; }
+  .face .a { right: 0; bottom: 4%; background: #23a34a; border-color: #5fe08a; }
+  .face .x { left: 0; top: 4%; background: #d4333b; border-color: #ff7d84; }
+  .face .b { right: 0; top: 0; width: 30%; height: 30%; font-size: 22px; background: #555; border-color: #888; }
+  #rotate { display: none; position: fixed; inset: auto 0 0 0; text-align: center; font: bold 14px sans-serif; padding: 6px; background: rgba(0,0,0,.5); }
+  @media (orientation: portrait) {
+    main { flex-direction: column; justify-content: space-around; }
+    .dpad, .face { width: min(70vw, 36vh); }
+    #rotate { display: block; }
+  }
+</style>
+</head>
+<body>
+<header><span class="who" id="who">PLAYER ?</span><span class="status" id="status">Connecting…</span></header>
+<main>
+  <div class="dpad">
+    <div class="btn u" data-a="up,jump">▲</div>
+    <div class="btn l" data-a="left">◀</div>
+    <div class="btn r" data-a="right">▶</div>
+    <div class="btn d" data-a="down">▼</div>
+  </div>
+  <div class="middle">
+    <div class="btn small" data-a="start">START</div>
+    <div class="btn small" data-a="back">BACK</div>
+  </div>
+  <div class="face">
+    <div class="btn x" data-a="attack,confirm">X<small>HIT</small></div>
+    <div class="btn a" data-a="jump,confirm">A<small>JUMP</small></div>
+    <div class="btn b" data-a="back">B</div>
+  </div>
+</main>
+<div id="rotate">Tip: turn your phone sideways</div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+'use strict';
+const params = new URLSearchParams(location.search);
+const room = params.get('room');
+const player = params.get('p') === '2' ? 2 : 1;
+const COLORS = { 1: '#e8343f', 2: '#1f8fe0' };
+document.documentElement.style.setProperty('--pc', COLORS[player]);
+document.getElementById('who').textContent = 'PLAYER ' + player;
+const statusEl = document.getElementById('status');
+const setStatus = s => { statusEl.textContent = s; };
+
+// ---- Touch handling: every finger presses the button it is on, sliding between buttons works.
+const fingers = new Map(); // pointerId -> button element
+let state = {};
+const taps = {}; // press counter per action, so even a very short tap reaches the TV
+function recompute() {
+  const s = {};
+  document.querySelectorAll('.btn').forEach(b => b.classList.remove('on'));
+  for (const el of fingers.values()) {
+    if (!el) continue;
+    el.classList.add('on');
+    el.dataset.a.split(',').forEach(a => { s[a] = true; });
+  }
+  const changed = JSON.stringify(s) !== JSON.stringify(state);
+  const newPress = Object.keys(s).some(a => !state[a]);
+  Object.keys(s).forEach(a => { if (!state[a]) taps[a] = (taps[a] || 0) + 1; });
+  state = s;
+  if (changed) send();
+  if (newPress && navigator.vibrate) navigator.vibrate(12);
+}
+const btnAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest('.btn'); };
+document.addEventListener('pointerdown', e => { e.preventDefault(); goFullscreen(); fingers.set(e.pointerId, btnAt(e.clientX, e.clientY)); recompute(); });
+document.addEventListener('pointermove', e => { if (!fingers.has(e.pointerId)) return; fingers.set(e.pointerId, btnAt(e.clientX, e.clientY)); recompute(); });
+const lift = e => { fingers.delete(e.pointerId); recompute(); };
+document.addEventListener('pointerup', lift);
+document.addEventListener('pointercancel', lift);
+document.addEventListener('contextmenu', e => e.preventDefault());
+window.addEventListener('blur', () => { fingers.clear(); recompute(); });
+
+let fsTried = false;
+function goFullscreen() {
+  if (fsTried) return; fsTried = true;
+  const d = document.documentElement;
+  (d.requestFullscreen ? d.requestFullscreen() : Promise.resolve())
+    .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'))
+    .catch(() => {});
+}
+
+// ---- Connection to the TV.
+let conn = null;
+function send() { if (conn && conn.open) conn.send({ p: player - 1, s: state, c: taps }); }
+setInterval(send, 150); // heartbeat, so the TV knows the phone is still there
+
+if (!room) setStatus('No game code. Scan the QR code on the TV.');
+else if (typeof Peer === 'undefined') setStatus('Could not load. Check your internet.');
+else {
+  const peer = new Peer();
+  const connect = () => {
+    setStatus('Connecting…');
+    conn = peer.connect(room, { serialization: 'json' });
+    conn.on('open', () => { setStatus('● Connected'); send(); });
+    conn.on('close', () => { setStatus('Disconnected. Reconnecting…'); setTimeout(connect, 1500); });
+    conn.on('error', () => {});
+  };
+  peer.on('open', connect);
+  peer.on('error', e => {
+    if (e.type === 'peer-unavailable') setStatus('Game not found. Rescan the QR code on the TV.');
+    else { setStatus('Connection problem. Retrying…'); setTimeout(() => { if (peer.disconnected) peer.reconnect(); }, 2000); }
+  });
+}
+</script>
+</body>
+</html>

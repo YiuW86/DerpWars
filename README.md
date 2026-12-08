@@ -26,6 +26,15 @@ Press **P** for fullscreen. Browsers only allow music after the first key press 
 
 **Playing alone:** lock in your fighter, then press attack again to fight the CPU.
 
+## Phones as gamepads
+
+The character select screen shows a QR code for each player. Scan it with a phone and the phone becomes that player's controller (D-pad, HIT, JUMP, BACK, START). Turn the phone sideways. Once a phone is connected, the QR code changes to "PHONE CONNECTED". Scanning the P2 code also lets a second player join instead of the CPU.
+
+- The QR codes only appear when the game is opened from a web address (GitHub Pages or a local server), not when `index.html` is opened as a file.
+- The phone and the TV can be on any network. They connect through the free PeerJS service, so both need internet access.
+- A new room code is made each time the game page loads. If you reload the TV, scan again.
+- The music still starts with the first button press, from the phone, a key or a gamepad.
+
 ## Fighters
 
 | Fighter | Attack |

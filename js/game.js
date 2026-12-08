@@ -146,6 +146,64 @@ function unlockAudio() {
 }
 let wantMusic = true;
 
+// ---------------------------------------------------------------------------
+// Phone controllers: the TV hosts a PeerJS room; each phone opens pad.html from a QR code
+// and streams its button states here.
+// ---------------------------------------------------------------------------
+// state = buttons held now; counts = presses per action (from the phone); seen = presses already used.
+const phone = [0, 1].map(() => ({ state: {}, counts: {}, seen: null, conn: null, last: 0 }));
+const qrCanvas = [null, null];
+let phoneNet = 'off', phoneRoom = null;
+
+function startPhoneHost() {
+  if (typeof Peer === 'undefined' || typeof qrcode === 'undefined' || location.protocol === 'file:') { phoneNet = 'unavailable'; return; }
+  const room = phoneRoom = 'derpwars-' + Math.random().toString(36).slice(2, 8);
+  const peer = new Peer(room);
+  phoneNet = 'starting';
+  peer.on('open', () => { phoneNet = 'ready'; makeQrCodes(room); });
+  peer.on('connection', conn => {
+    conn.on('data', d => {
+      if (!d || typeof d.p !== 'number' || !d.s) return;
+      const p = d.p === 1 ? 1 : 0;
+      if (phone[p].conn !== conn) { phone[p].conn = conn; phone[p].seen = null; } // a newer phone for the same player takes over
+      phone[p].state = d.s; phone[p].counts = d.c || {}; phone[p].last = performance.now();
+      if (!phone[p].seen) phone[p].seen = { ...phone[p].counts }; // don't replay presses from before connecting
+      conn._player = p;
+    });
+    conn.on('close', () => { const p = conn._player; if (p !== undefined && phone[p].conn === conn) { phone[p].conn = null; phone[p].state = {}; } });
+  });
+  peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
+  peer.on('error', e => { console.warn('phone controllers:', e.type || e); if (e.type === 'unavailable-id' || e.type === 'network' || e.type === 'server-error') phoneNet = 'error'; });
+}
+
+function makeQrCodes(room) {
+  for (let p = 0; p < 2; p++) {
+    const url = new URL(`pad.html?room=${room}&p=${p + 1}`, location.href).href;
+    const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+    const n = qr.getModuleCount(), cell = 8, pad = 3;
+    const c = document.createElement('canvas'); c.width = c.height = (n + pad * 2) * cell;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.isDark(r, k)) g.fillRect((k + pad) * cell, (r + pad) * cell, cell, cell);
+    qrCanvas[p] = c;
+  }
+}
+const phoneConnected = p => !!phone[p].conn && performance.now() - phone[p].last < 3000;
+
+// QR panel (or "connected" badge) for one player, centred at x, top at y.
+function drawPhonePanel(p, x, y) {
+  const size = 190;
+  if (phoneConnected(p)) {
+    ctx.fillStyle = 'rgba(20,10,40,0.8)'; roundRect(x - 110, y, 220, 90, 18); ctx.fill();
+    text('PHONE', x, y + 28, 30, P_COLORS[p]); text('CONNECTED', x, y + 64, 26, '#7dff6a');
+    return;
+  }
+  if (!qrCanvas[p]) return;
+  ctx.fillStyle = 'rgba(20,10,40,0.85)'; roundRect(x - size / 2 - 12, y - 12, size + 24, size + 92, 18); ctx.fill();
+  ctx.imageSmoothingEnabled = false; ctx.drawImage(qrCanvas[p], x - size / 2, y, size, size); ctx.imageSmoothingEnabled = true;
+  text('SCAN TO PLAY', x, y + size + 24, 24, '#fff'); text((p + 1) + 'P PHONE', x, y + size + 56, 26, P_COLORS[p]);
+}
+
 const input = [0, 1].map(() => ({ cur: {}, prev: {}, cpu: null }));
 function pollInput() {
   const pads = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(p => p && p.connected);
@@ -165,6 +223,16 @@ function pollInput() {
       if (ay > 0.5) cur.down = true;
       if (cur.up) cur.jump = true; // pushing up also jumps
       if (ACTIONS.some(a => cur[a])) unlockAudio();
+    }
+    if (phoneConnected(p)) {
+      const ph = phone[p];
+      let any = false;
+      for (const a of ACTIONS) {
+        const tapped = (ph.counts[a] || 0) > (ph.seen[a] || 0);
+        if (ph.state[a] || tapped) { cur[a] = true; any = true; }
+        ph.seen[a] = ph.counts[a] || 0;
+      }
+      if (any) unlockAudio();
     }
     if (st.cpu) Object.assign(cur, st.cpu);
     st.cur = cur;
@@ -257,9 +325,13 @@ const SelectScene = {
     for (let p = 0; p < 2; p++) {
       if (this.cursor[p] === 7 && !this.locked[p]) this.randomShow[p] = Math.floor(this.t * 12 + p * 3) % CHARS.length;
       if (p === 1 && !this.joined[1]) {
-        if (ACTIONS.some(a => pressed(1, a))) { this.joined[1] = true; this.cpu = false; sfx('lock'); }
+        if (ACTIONS.some(a => pressed(1, a)) || phoneConnected(1)) {
+          this.joined[1] = true; this.cpu = false; this.locked[1] = false; sfx('lock');
+        }
         continue;
       }
+      // A phone that connects for player 2 replaces the CPU.
+      if (p === 1 && this.cpu && phoneConnected(1)) { this.cpu = false; this.locked[1] = false; this.cursor[1] = 6; }
       if (p === 1 && this.cpu) continue;
       if (!this.locked[p]) {
         if (pressed(p, 'left')) { this.cursor[p] = (this.cursor[p] + 7) % 8; sfx('move'); }
@@ -338,6 +410,8 @@ const SelectScene = {
         ctx.restore();
       }
     }
+    drawPhonePanel(0, 100, 290);
+    drawPhonePanel(1, W - 100, 290);
     if (!anyInputSeen) {
       ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, H / 2 - 90, W, 180);
       text('DERPWARS', W / 2, H / 2 - 30, 90, '#ffe066');
@@ -754,6 +828,7 @@ async function boot() {
   MAPS.forEach(m => jobs.push(loadImage(m.id, `assets/bg/${m.id}.jpg`)));
   CHARS.forEach(c => { jobs.push(loadImage(c.id, `assets/sprites/${c.id}.png`)); jobs.push(loadImage(c.id + '_portrait', `assets/sprites/${c.id}_portrait.png`)); });
   await Promise.all(jobs);
+  try { startPhoneHost(); } catch (e) { console.warn('phone controllers unavailable', e); phoneNet = 'unavailable'; }
   go(SelectScene);
   requestAnimationFrame(frame);
 }
