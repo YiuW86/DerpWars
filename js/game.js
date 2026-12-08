@@ -303,19 +303,20 @@ function drawPortrait(id, x, y, h, facing, alpha = 1) {
   ctx.restore();
 }
 // Draw one sprite-sheet frame. Sheets face left; facing 1 = right (flipped).
-function drawFrame(id, index, x, y, height, facing, flash = 0, alpha = 1) {
+// squash > 0 stretches up and thins a little (breathing in), < 0 the opposite; the feet stay put.
+function drawFrame(id, index, x, y, height, facing, flash = 0, alpha = 1, squash = 0) {
   const m = META.chars[id]; const f = m.frames[index]; const img = IMG[id];
   if (!f || !img) return;
   const [sx, sy, w, h, ax, ay] = f;
-  const s = height / m.bodyH;
+  const s = height / m.bodyH, kx = s * (1 - squash / 2), ky = s * (1 + squash);
   ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y);
   if (facing > 0) ctx.scale(-1, 1);
-  ctx.drawImage(img, sx, sy, w, h, -ax * s, -ay * s, w * s, h * s);
+  ctx.drawImage(img, sx, sy, w, h, -ax * kx, -ay * ky, w * kx, h * ky);
   ctx.restore();
   if (flash > 0) { // white hit flash drawn as an additive copy
-    ctx.save(); ctx.globalAlpha = Math.min(1, flash) * 0.6; ctx.globalCompositeOperation = 'lighter';
+    ctx.save(); ctx.globalAlpha = Math.min(1, flash) * 0.6 * alpha; ctx.globalCompositeOperation = 'lighter';
     ctx.translate(x, y); if (facing > 0) ctx.scale(-1, 1);
-    ctx.drawImage(img, sx, sy, w, h, -ax * s, -ay * s, w * s, h * s);
+    ctx.drawImage(img, sx, sy, w, h, -ax * kx, -ay * ky, w * kx, h * ky);
     ctx.restore();
   }
 }
@@ -533,6 +534,13 @@ const RUN_DELAY = 0.25;       // hold a direction this long and walking turns in
 const RUN_SPEED = 3.5;        // running speed, times walking speed
 const SMASH_RUN = 0.45;       // seconds of holding one way (walk + run) before the next attack becomes a smash
 const KO_SINK = 22;           // how far the KO picture is lowered so the body lies on the floor
+// Idle animation: hold the first pose and breathe; now and then play the derpy idle poses once.
+const IDLE_BREATH = 0.02;     // breathing squash amount
+const IDLE_BREATH_SPEED = 2.4;// breathing speed (radians per second, about 2.6 s per breath)
+const FIDGET_EVERY = [2.5, 5.5]; // seconds between fidgets (random in this range)
+const FIDGET_FPS = 6;         // speed of the fidget poses
+const WALK_FPS = 10;          // walk cycle speed
+const FRAME_FADE = 0.09;      // seconds of crossfade when the idle/walk picture changes
 const SMASH_SPEED = 2900;     // launch speed of a smash
 const BOUNCE_KEEP = 0.62;     // share of speed kept after each wall / floor / ceiling bounce
 const CEILING = 140;
@@ -551,7 +559,10 @@ class Fighter {
     this.cool = 0; this.flash = 0; this.firedSet = new Set(); this.shieldOut = false;
     this.airJumps = 0; this.hang = AIR_HANG; this.runT = 0; this.runDir = 0;
     this.smash = false; this.spin = 0; this.bounces = 0; this.tumbling = false;
+    this.fidget = -1; this.nextFidget = this.randomFidgetWait();
+    this.curFrame = 0; this.prevFrame = -1; this.fade = 0; this.breathT = Math.random() * 6;
   }
+  randomFidgetWait() { return FIDGET_EVERY[0] + Math.random() * (FIDGET_EVERY[1] - FIDGET_EVERY[0]); }
   get smashReady() { return this.runT >= SMASH_RUN && this.grounded; }
   get grounded() { return this.y >= GROUND - 0.5; }
   box() { return { x: this.x - BODY_H * 0.22, y: this.y - BODY_H * 0.85, w: BODY_H * 0.44, h: BODY_H * 0.85 }; }
@@ -655,6 +666,19 @@ class Fighter {
     this.x = Math.max(LEFT, Math.min(RIGHT, this.x));
     if (this.state === 'land' && this.t > 0.12) this.set('idle');
     this.shownHp += (this.hp - this.shownHp) * Math.min(1, dt * 6);
+
+    // Idle: breathe, and once in a while play the fidget poses once.
+    this.breathT += dt;
+    if (this.state === 'idle') {
+      if (this.fidget < 0) { if ((this.nextFidget -= dt) <= 0) this.fidget = 0; }
+      else if ((this.fidget += dt) >= 5 / FIDGET_FPS) { this.fidget = -1; this.nextFidget = this.randomFidgetWait(); }
+    } else this.fidget = -1;
+    // Crossfade from the previous picture when the idle/walk picture changes.
+    const fi = this.frameIndex();
+    if (fi !== this.curFrame) {
+      this.fade = fi < 12 && this.curFrame < 12 ? FRAME_FADE : 0;
+      this.prevFrame = this.curFrame; this.curFrame = fi;
+    } else this.fade = Math.max(0, this.fade - dt);
   }
 
   updateAttack(dt, fight, opp) {
@@ -702,8 +726,8 @@ class Fighter {
   frameIndex() {
     const fps = (n, rate) => Math.floor(this.animT * rate) % n;
     switch (this.state) {
-      case 'idle': return fps(6, 8);
-      case 'walk': return 6 + fps(6, 12);
+      case 'idle': return this.fidget >= 0 ? 1 + Math.min(4, Math.floor(this.fidget * FIDGET_FPS)) : 0;
+      case 'walk': return 6 + fps(6, WALK_FPS);
       case 'attack': return 12 + (this.atkFrame || 0);
       case 'hurt': return 18;
       case 'launched': return 18;
@@ -734,7 +758,13 @@ class Fighter {
       ctx.save(); ctx.translate(this.x, cy); ctx.rotate(this.spin); ctx.translate(-this.x, -cy);
       drawFrame(this.id, this.frameIndex(), this.x, y, BODY_H, this.facing, this.flash);
       ctx.restore();
-    } else drawFrame(this.id, this.frameIndex(), this.x, y, BODY_H, this.facing, this.flash);
+    } else {
+      const fi = this.curFrame;
+      const squash = fi === 0 && this.state === 'idle' ? IDLE_BREATH * Math.sin(this.breathT * IDLE_BREATH_SPEED) : 0;
+      drawFrame(this.id, fi, this.x, y, BODY_H, this.facing, this.flash, 1, squash);
+      // The previous picture fades out on top, so pose changes blend instead of snapping.
+      if (this.fade > 0 && this.prevFrame >= 0) drawFrame(this.id, this.prevFrame, this.x, y, BODY_H, this.facing, 0, this.fade / FRAME_FADE);
+    }
   }
 }
 
