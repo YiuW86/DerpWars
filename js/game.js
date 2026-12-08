@@ -92,6 +92,19 @@ let actx = null;
 function sfx(kind) {
   if (!actx) return;
   const t = actx.currentTime;
+  if (kind === 'block') {
+    // A low, muffled thud, like a punch landing on a guard: a deep falling tone plus a short dull noise burst.
+    const o1 = actx.createOscillator(), g1 = actx.createGain();
+    o1.type = 'sine'; o1.frequency.setValueAtTime(130, t); o1.frequency.exponentialRampToValueAtTime(48, t + 0.16);
+    g1.gain.setValueAtTime(0.45, t); g1.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    o1.connect(g1); g1.connect(actx.destination); o1.start(t); o1.stop(t + 0.2);
+    const len = Math.floor(actx.sampleRate * 0.08), buf = actx.createBuffer(1, len, actx.sampleRate), ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const n = actx.createBufferSource(), lp = actx.createBiquadFilter(), g2 = actx.createGain();
+    n.buffer = buf; lp.type = 'lowpass'; lp.frequency.value = 420; g2.gain.value = 0.5;
+    n.connect(lp); lp.connect(g2); g2.connect(actx.destination); n.start(t);
+    return;
+  }
   const o = actx.createOscillator(), g = actx.createGain();
   o.connect(g); g.connect(actx.destination);
   const set = (type, f0, f1, dur, vol) => {
@@ -117,15 +130,15 @@ function sfx(kind) {
 // ---------------------------------------------------------------------------
 const KEYS = [
   { left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], jump: ['KeyW'],
-    attack: ['KeyF', 'Space'], confirm: ['KeyF', 'Space'], back: ['KeyG'], start: ['Escape'] },
+    attack: ['KeyF', 'Space'], confirm: ['KeyF', 'Space'], back: ['KeyG'], block: ['KeyG', 'KeyS'], start: ['Escape'] },
   { left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'], jump: ['ArrowUp'],
     attack: ['Enter', 'NumpadEnter', 'Numpad0', 'KeyL', 'Slash'], confirm: ['Enter', 'NumpadEnter', 'Numpad0', 'KeyL', 'Slash'],
-    back: ['Backspace', 'KeyK', 'Period'], start: ['Escape'] },
+    back: ['Backspace', 'KeyK', 'Period'], block: ['Backspace', 'KeyK', 'Period', 'ArrowDown'], start: ['Escape'] },
 ];
 // Standard gamepad layout: 0=A 1=B 2=X 3=Y 4/5=bumpers 6/7=triggers 9=Start 12-15=D-pad
-const PAD = { confirm: [0, 9], back: [1, 8], jump: [0, 3], attack: [2, 1, 5, 7], start: [9],
+const PAD = { confirm: [0, 9], back: [1, 8], jump: [0, 3], attack: [2, 5, 7], block: [1, 4, 6, 13], start: [9],
               up: [12], down: [13], left: [14], right: [15] };
-const ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'attack', 'confirm', 'back', 'start'];
+const ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'attack', 'block', 'confirm', 'back', 'start'];
 const keysDown = new Set();
 let anyInputSeen = false;
 
@@ -561,6 +574,7 @@ class Fighter {
     this.smash = false; this.spin = 0; this.bounces = 0; this.tumbling = false;
     this.fidget = -1; this.nextFidget = this.randomFidgetWait();
     this.curFrame = 0; this.prevFrame = -1; this.fade = 0; this.breathT = Math.random() * 6;
+    this.blockFlash = 0;
   }
   randomFidgetWait() { return FIDGET_EVERY[0] + Math.random() * (FIDGET_EVERY[1] - FIDGET_EVERY[0]); }
   get smashReady() { return this.runT >= SMASH_RUN && this.grounded; }
@@ -573,10 +587,16 @@ class Fighter {
     this.t += dt; this.animT += dt;
     this.cool = Math.max(0, this.cool - dt);
     this.flash = Math.max(0, this.flash - dt * 4);
+    this.blockFlash = Math.max(0, this.blockFlash - dt * 3.5);
     const canAct = fight.phase === 'fight';
-    const free = ['idle', 'walk', 'air', 'land'].includes(this.state);
+    let free = ['idle', 'walk', 'air', 'land'].includes(this.state);
 
     if (free && ['idle', 'walk', 'land'].includes(this.state)) this.facing = opp.x > this.x ? 1 : -1;
+
+    // Block: hold B on the ground. You can't move or attack while blocking.
+    if (canAct && free && this.grounded && held(p, 'block')) {
+      this.set('block'); this.vx = 0; this.runT = 0; free = false;
+    }
 
     if (canAct && free) {
       let dir = (held(p, 'right') ? 1 : 0) - (held(p, 'left') ? 1 : 0);
@@ -617,6 +637,11 @@ class Fighter {
       case 'attack':
         if (this.smash) this.vx *= Math.pow(0.08, dt);
         this.updateAttack(dt, fight, opp); break;
+      case 'block':
+        this.vx *= Math.pow(0.003, dt); // slide back a little after a blocked hit
+        this.facing = opp.x > this.x ? 1 : -1;
+        if ((!held(p, 'block') || !canAct) && this.t > 0.12) this.set('idle');
+        break;
       case 'hurt':
         this.vx *= Math.pow(0.02, dt);
         if (this.t > 0.38 && this.grounded) this.set('idle');
@@ -731,6 +756,7 @@ class Fighter {
       case 'attack': return 12 + (this.atkFrame || 0);
       case 'hurt': return 18;
       case 'launched': return 18;
+      case 'block': return 0;
       case 'victory': return 19;
       case 'ko': return 20;
       case 'jumpStart': return 21;
@@ -760,11 +786,31 @@ class Fighter {
       ctx.restore();
     } else {
       const fi = this.curFrame;
-      const squash = fi === 0 && this.state === 'idle' ? IDLE_BREATH * Math.sin(this.breathT * IDLE_BREATH_SPEED) : 0;
+      let squash = fi === 0 && this.state === 'idle' ? IDLE_BREATH * Math.sin(this.breathT * IDLE_BREATH_SPEED) : 0;
+      if (this.state === 'block') squash = -0.06; // hunker down behind the guard
       drawFrame(this.id, fi, this.x, y, BODY_H, this.facing, this.flash, 1, squash);
       // The previous picture fades out on top, so pose changes blend instead of snapping.
       if (this.fade > 0 && this.prevFrame >= 0) drawFrame(this.id, this.prevFrame, this.x, y, BODY_H, this.facing, 0, this.fade / FRAME_FADE);
     }
+    this.drawGuard();
+  }
+
+  // Block guard: a faint whitish-blue half circle in front while blocking, flaring up when a hit is blocked.
+  drawGuard() {
+    const holding = this.state === 'block';
+    if (!holding && this.blockFlash <= 0) return;
+    const f = this.blockFlash;
+    const cx = this.x + this.facing * BODY_H * 0.12, cy = this.y - BODY_H * 0.45;
+    const r = BODY_H * (0.34 + 0.05 * (1 - f) * (f > 0 ? 1 : 0)); // grows a little as the flash fades
+    const start = this.facing > 0 ? -Math.PI / 2 : Math.PI / 2; // the half facing the opponent
+    ctx.save();
+    ctx.shadowColor = '#9fdcff'; ctx.shadowBlur = 20 + 30 * f;
+    ctx.globalAlpha = (holding ? 0.35 : 0) + 0.65 * f;
+    ctx.strokeStyle = '#e6f6ff'; ctx.lineWidth = 7 + 9 * f; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(cx, cy, r, start, start + Math.PI); ctx.stroke();
+    ctx.globalAlpha *= 0.5; ctx.strokeStyle = '#7cc8ff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(cx, cy, r - 14, start + 0.25, start + Math.PI - 0.25); ctx.stroke();
+    ctx.restore();
   }
 }
 
@@ -775,7 +821,7 @@ const FightScene = {
     this.f = [new Fighter(game.picks[0], 0, 520), new Fighter(game.picks[1], 1, W - 520)];
     // VS PC: the CPU drives player 2. Practice: the dummy gets "nothing pressed", so it stands still.
     input[1].cpu = game.mode === 'pvp' ? null : Object.fromEntries(ACTIONS.map(a => [a, false]));
-    this.cpuState = { t: 0, retreat: 0 };
+    this.cpuState = { t: 0, retreat: 0, block: 0 };
     this.round = 1; this.startRound();
     playMusic('battle', 0.6);
     this.paused = false;
@@ -795,6 +841,19 @@ const FightScene = {
   },
   hit(att, def, dmg, kb, x, y, smash = false) {
     if (def.state === 'ko') return;
+    // Blocked: the hit comes from the side the defender is facing.
+    if (def.state === 'block' && (Math.sign(kb) || -def.facing) === -def.facing) {
+      if (!smash) {
+        def.vx = Math.sign(kb) * Math.min(320, Math.abs(kb) * 0.4);
+        def.blockFlash = 1;
+        this.burst(def.x + def.facing * BODY_H * 0.35, def.y - BODY_H * 0.5, '#d8f0ff', 6);
+        this.shake = Math.max(this.shake, 4);
+        sfx('block');
+        return;
+      }
+      // A smash breaks the guard and goes through.
+      this.popups.push({ text: 'GUARD BREAK!', x: def.x, y: def.y - BODY_H - 40, t: 0 });
+    }
     def.hp = Math.max(0, Math.round(def.hp - dmg));
     const prevVx = def.vx;
     def.flash = 1; def.y -= 1;
@@ -846,6 +905,9 @@ const FightScene = {
     if (ad < reach && Math.abs(op.y - me.y) < 160 && Math.random() < dt * (ranged ? 2 : 6)) out.attack = true;
     const danger = this.proj.some(pr => pr.owner === op && Math.abs(pr.x - me.x) < 360 && Math.sign(me.x - pr.x) === Math.sign(pr.vx));
     if ((danger && Math.random() < dt * 6) || Math.random() < dt * 0.25) out.jump = true;
+    // Sometimes raise a guard when the player attacks up close or a shot is coming.
+    if (cs.block <= 0 && me.grounded && ((op.state === 'attack' && ad < 420) || danger) && Math.random() < dt * 3) cs.block = 0.35 + Math.random() * 0.4;
+    if (cs.block > 0) { cs.block -= dt; return { block: true }; }
     if (op.state === 'ko') return {};
     return out;
   },
@@ -984,8 +1046,8 @@ const FightScene = {
     ctx.fillStyle = 'rgba(20,10,40,0.8)'; roundRect(W / 2 - 70, 40, 140, 100, 18); ctx.fill();
     if (game.mode === 'practice') {
       text('∞', W / 2, 92, 80, '#fff');
-      ctx.fillStyle = 'rgba(20,10,40,0.7)'; roundRect(W / 2 - 700, H - 82, 1400, 60, 20); ctx.fill();
-      text('JUMP TWICE: DOUBLE JUMP   ·   ATTACK IN THE AIR: HANG + COMBO   ·   RUN, THEN ATTACK: SMASH!', W / 2, H - 52, 28, '#ffe066');
+      ctx.fillStyle = 'rgba(20,10,40,0.7)'; roundRect(W / 2 - 860, H - 82, 1720, 60, 20); ctx.fill();
+      text('JUMP TWICE: DOUBLE JUMP   ·   ATTACK IN THE AIR: HANG + COMBO   ·   RUN, THEN ATTACK: SMASH!   ·   HOLD B: BLOCK', W / 2, H - 52, 26, '#ffe066');
     } else text(String(Math.ceil(this.timer)), W / 2, 92, 66, this.timer < 10 ? '#ff6a3d' : '#fff');
   },
   draw() {

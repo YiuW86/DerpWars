@@ -16,11 +16,14 @@ Press **P** for fullscreen. Browsers only allow music after the first key press 
 | Gamepad | 1st connected controller | 2nd connected controller |
 | Move | stick / D-pad | stick / D-pad |
 | Jump | A, Y or up | A, Y or up |
-| Attack | X, B or right trigger | X, B or right trigger |
+| Attack | X or right bumper / trigger | X or right bumper / trigger |
+| Block (hold) | B, left bumper / trigger or down | B, left bumper / trigger or down |
 | Menu confirm / back | A / B | A / B |
 | Pause | Start | Start |
+| Phone | ◀ ▶ move, ▲ or A jump, X hit, B block | same |
 | Keyboard move / jump | A D / W | ← → / ↑ |
 | Keyboard attack + confirm | F or Space | Enter, L or Numpad 0 |
+| Keyboard block (hold) | G or S | Backspace, K or ↓ |
 | Keyboard back | G | Backspace or K |
 | Keyboard pause | Esc | Esc |
 
@@ -37,6 +40,7 @@ Press B / back on the character select screen to return to the menu.
 ## Moves
 
 - **Run:** hold a direction for a quarter of a second and you break into a run, 3.5 times faster than walking. A running jump keeps that speed while you hold the direction.
+- **Block:** hold B on the ground. A faint whitish-blue half circle shows in front of you; blocked hits and shots do no damage, flash the half circle and make a low thud. You can't move or attack while blocking. A smash breaks the guard ("GUARD BREAK!"). The CPU blocks now and then too.
 - **Double jump:** press jump again in the air.
 - **Air combo:** attack in the air. While attacking you fall very slowly (about 1.4 seconds of hang time per jump), and air attacks recover faster, so you can chain them.
 - **Smash:** run in one direction for a moment (a yellow glow and dust show it's charged), then attack. The hit launches the other player across the stage, where they bounce off the walls, floor and ceiling, losing speed with each bounce. Ranged fighters' shots launch too.
