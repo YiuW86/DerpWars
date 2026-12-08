@@ -162,9 +162,14 @@ const phone = [0, 1].map(() => ({ state: {}, counts: {}, seen: null, conn: null,
 const qrCanvas = [null, null];
 let phoneNet = 'off', phoneRoom = null;
 
-function startPhoneHost() {
+let roomRetries = 0;
+function startPhoneHost(fresh = false) {
   if (typeof Peer === 'undefined' || typeof qrcode === 'undefined' || location.protocol === 'file:') { phoneNet = 'unavailable'; return; }
-  const room = phoneRoom = 'derpwars-' + Math.random().toString(36).slice(2, 8);
+  // Keep the same room code across reloads, so phones (and home-screen pad icons) keep working.
+  let saved = null;
+  try { saved = !fresh && localStorage.getItem('derpwars-room'); } catch (e) {}
+  const room = phoneRoom = saved || 'derpwars-' + Math.random().toString(36).slice(2, 8);
+  try { localStorage.setItem('derpwars-room', room); } catch (e) {}
   const peer = new Peer(room);
   phoneNet = 'starting';
   peer.on('open', () => { phoneNet = 'ready'; makeQrCodes(room); });
@@ -180,7 +185,18 @@ function startPhoneHost() {
     conn.on('close', () => { const p = conn._player; if (p !== undefined && phone[p].conn === conn) { phone[p].conn = null; phone[p].state = {}; } });
   });
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
-  peer.on('error', e => { console.warn('phone controllers:', e.type || e); if (e.type === 'unavailable-id' || e.type === 'network' || e.type === 'server-error') phoneNet = 'error'; });
+  peer.on('error', e => {
+    console.warn('phone controllers:', e.type || e);
+    // The saved code is still in use (e.g. the game is open in another tab): make a new one.
+    // Right after a reload the old page can still hold it for a few seconds, so retry a few times first.
+    if (e.type === 'unavailable-id' && !fresh) {
+      peer.destroy();
+      if (++roomRetries <= 4) setTimeout(() => startPhoneHost(false), 3000);
+      else startPhoneHost(true);
+      return;
+    }
+    if (e.type === 'unavailable-id' || e.type === 'network' || e.type === 'server-error') phoneNet = 'error';
+  });
 }
 
 function makeQrCodes(room) {
@@ -513,7 +529,10 @@ const ROUND_TIME = 60, WINS_NEEDED = 2;
 const DOUBLE_JUMP = 0.85;     // second jump height, as a share of the first
 const AIR_HANG = 1.4;         // seconds of slowed falling per airborne trip while attacking in the air
 const AIR_COOL = 0.35;        // air attacks recover this much faster, so you can chain them
-const SMASH_RUN = 0.55;       // seconds of running one way before the next attack becomes a smash
+const RUN_DELAY = 0.25;       // hold a direction this long and walking turns into running
+const RUN_SPEED = 3.5;        // running speed, times walking speed
+const SMASH_RUN = 0.45;       // seconds of holding one way (walk + run) before the next attack becomes a smash
+const KO_SINK = 22;           // how far the KO picture is lowered so the body lies on the floor
 const SMASH_SPEED = 2900;     // launch speed of a smash
 const BOUNCE_KEEP = 0.62;     // share of speed kept after each wall / floor / ceiling bounce
 const CEILING = 140;
@@ -551,17 +570,20 @@ class Fighter {
     if (canAct && free) {
       let dir = (held(p, 'right') ? 1 : 0) - (held(p, 'left') ? 1 : 0);
       const sp = this.c.speed * (this.state === 'air' ? 0.9 : 1);
-      // Running the same way for a while charges a smash.
-      if (this.grounded && dir && dir === this.runDir) this.runT += dt;
-      else if (this.grounded) this.runT = 0;
+      // Holding one direction: walk, then run (3.5x faster). Running a moment longer charges a smash.
+      // A running jump keeps its speed as long as the same direction is held.
+      if (dir && dir === this.runDir) { if (this.grounded) this.runT += dt; }
+      else if (this.grounded || dir) this.runT = 0;
       this.runDir = dir;
-      this.vx = dir * sp * (this.smashReady ? 1.25 : 1);
+      const running = dir && this.runT >= RUN_DELAY;
+      this.vx = dir * sp * (running ? RUN_SPEED : 1);
+      if (running) this.animT += dt; // legs move twice as fast
       if (this.smashReady && Math.random() < dt * 30) fight.fx.push({ x: this.x - dir * 60, y: GROUND - 10, vx: -dir * 200, vy: -150 - Math.random() * 150, t: 0, life: 0.3, color: '#e8dcc0', r: 8 + Math.random() * 8 });
       if (this.grounded) {
         const next = dir ? 'walk' : (this.state === 'land' ? 'land' : 'idle');
         if (next !== this.state) this.set(next);
       }
-      if (pressed(p, 'jump') && this.grounded) { this.set('jumpStart'); this.vx *= 0.5; this.runT = 0; }
+      if (pressed(p, 'jump') && this.grounded) { this.set('jumpStart'); this.vx *= 0.5; }
       else if (pressed(p, 'jump') && this.state === 'air' && this.airJumps < 1) {
         // Double jump.
         this.airJumps++; this.vy = -this.c.jump * DOUBLE_JUMP; this.set('air'); sfx('jump');
@@ -571,7 +593,7 @@ class Fighter {
         this.smash = this.smashReady;
         if (this.smash) { this.facing = dir || this.facing; sfx('lock'); }
         this.set('attack'); this.firedSet.clear(); this.atkFrame = 0;
-        if (this.smash) this.vx = this.facing * this.c.speed * 1.4; // lunge forward
+        if (this.smash) this.vx = this.facing * this.c.speed * RUN_SPEED * 0.7; // lunge forward with the run's momentum
         else if (this.grounded) this.vx = 0;
         this.runT = 0;
       }
@@ -595,7 +617,9 @@ class Fighter {
         break;
       case 'ko':
         if (this.tumbling) this.spin += this.vx * dt / 90;
-        if (this.grounded) this.vx *= Math.pow(0.05, dt);
+        if (this.grounded) this.vx *= Math.pow(0.002, dt); // stop quickly once down
+        // Smashed out: once it has slowed down on the floor, lie flat instead of staying tilted.
+        if (this.tumbling && this.grounded && Math.abs(this.vx) < 220) { this.tumbling = false; this.spin = 0; }
         break;
     }
 
@@ -702,13 +726,15 @@ class Fighter {
       ctx.save(); ctx.globalAlpha = 0.35 + 0.2 * Math.sin(performance.now() / 60);
       ctx.fillStyle = '#ffcc33'; ctx.beginPath(); ctx.ellipse(this.x, this.y - BODY_H * 0.45, BODY_H * 0.42, BODY_H * 0.55, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     }
+    // The KO picture's lowest pixels are the dropped weapon, so sink it a little to rest the body on the floor.
+    const y = this.y + (this.state === 'ko' && !this.spin ? KO_SINK : 0);
     if (this.spin) {
       // Tumble around the body's middle while flying.
-      const cy = this.y - BODY_H * 0.45;
+      const cy = y - BODY_H * 0.45;
       ctx.save(); ctx.translate(this.x, cy); ctx.rotate(this.spin); ctx.translate(-this.x, -cy);
-      drawFrame(this.id, this.frameIndex(), this.x, this.y, BODY_H, this.facing, this.flash);
+      drawFrame(this.id, this.frameIndex(), this.x, y, BODY_H, this.facing, this.flash);
       ctx.restore();
-    } else drawFrame(this.id, this.frameIndex(), this.x, this.y, BODY_H, this.facing, this.flash);
+    } else drawFrame(this.id, this.frameIndex(), this.x, y, BODY_H, this.facing, this.flash);
   }
 }
 
@@ -765,7 +791,8 @@ const FightScene = {
   },
   ko(winner, loser, smashed = false) {
     loser.set('ko');
-    if (!smashed) { loser.vx = (loser.x < winner.x ? -1 : 1) * 700; loser.vy = -700; loser.y -= 1; loser.tumbling = false; loser.spin = 0; }
+    // A small hop back, so the loser drops near where they stood.
+    if (!smashed) { loser.vx = (loser.x < winner.x ? -1 : 1) * 220; loser.vy = -520; loser.y -= 1; loser.tumbling = false; loser.spin = 0; }
     winner.wins++; this.phase = 'ko'; this.pt = 0; this.banner = 'K.O.!';
     this.winner = winner; sfx('ko'); this.shake = 24;
   },

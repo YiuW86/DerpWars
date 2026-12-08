@@ -36,9 +36,10 @@ Press B / back on the character select screen to return to the menu.
 
 ## Moves
 
+- **Run:** hold a direction for a quarter of a second and you break into a run, 3.5 times faster than walking. A running jump keeps that speed while you hold the direction.
 - **Double jump:** press jump again in the air.
 - **Air combo:** attack in the air. While attacking you fall very slowly (about 1.4 seconds of hang time per jump), and air attacks recover faster, so you can chain them.
-- **Smash:** run in one direction for about half a second (a yellow glow and dust show it's charged), then attack. The hit launches the other player across the stage, where they bounce off the walls, floor and ceiling, losing speed with each bounce. Ranged fighters' shots launch too.
+- **Smash:** run in one direction for a moment (a yellow glow and dust show it's charged), then attack. The hit launches the other player across the stage, where they bounce off the walls, floor and ceiling, losing speed with each bounce. Ranged fighters' shots launch too.
 
 ## Music
 
@@ -50,7 +51,9 @@ The character select screen shows a QR code for each player. Scan it with a phon
 
 - The QR codes only appear when the game is opened from a web address (GitHub Pages or a local server), not when `index.html` is opened as a file.
 - The phone and the TV can be on any network. They connect through the free PeerJS service, so both need internet access.
-- A new room code is made each time the game page loads. If you reload the TV, scan again.
+- The pad opens with a "TAP TO PLAY" screen; that tap switches the phone to full screen (no browser bar). If the phone leaves full screen, the screen comes back so the next tap restores it.
+- iPhone Safari can't make web pages full screen. Instead tap Share → "Add to Home Screen" and open the pad from the new icon; it then opens without the browser bar. Android can do the same for an app-like icon.
+- The TV keeps the same room code across reloads (it is saved in the TV's browser), so phones and home-screen icons keep working. If that code is busy, for example because the game is open in two tabs, the TV makes a new one and you scan again.
 - The music still starts with the first button press, from the phone, a key or a gamepad.
 
 ## Fighters

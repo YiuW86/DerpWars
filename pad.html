@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1a0f2e">
+<link rel="manifest" href="pad.webmanifest">
+<link rel="apple-touch-icon" href="assets/icon-512.png">
 <title>DerpWars Controller</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -29,6 +33,11 @@
   .face .x { left: 0; top: 4%; background: #d4333b; border-color: #ff7d84; }
   .face .b { right: 0; top: 0; width: 30%; height: 30%; font-size: 22px; background: #555; border-color: #888; }
   #rotate { display: none; position: fixed; inset: auto 0 0 0; text-align: center; font: bold 14px sans-serif; padding: 6px; background: rgba(0,0,0,.5); }
+  #start { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 18px; background: var(--pc); text-align: center; padding: 20px; }
+  #start.hide { display: none; }
+  #start .big { font-size: 44px; letter-spacing: 2px; }
+  #start .hint { font: bold 15px sans-serif; max-width: 520px; opacity: .95; }
   @media (orientation: portrait) {
     main { flex-direction: column; justify-content: space-around; }
     .dpad, .face { width: min(70vw, 36vh); }
@@ -56,6 +65,7 @@
   </div>
 </main>
 <div id="rotate">Tip: turn your phone sideways</div>
+<div id="start"><div class="big" id="startWho">PLAYER ?</div><div class="big">TAP TO PLAY</div><div class="hint" id="startHint"></div></div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 'use strict';
@@ -88,7 +98,13 @@ function recompute() {
   if (newPress && navigator.vibrate) navigator.vibrate(12);
 }
 const btnAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest('.btn'); };
-document.addEventListener('pointerdown', e => { e.preventDefault(); goFullscreen(); fingers.set(e.pointerId, btnAt(e.clientX, e.clientY)); recompute(); });
+document.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  // While the "tap to play" screen is up, a tap only goes full screen; it doesn't press anything.
+  if (!startEl.classList.contains('hide')) { goFullscreen(); startEl.classList.add('hide'); return; }
+  goFullscreen();
+  fingers.set(e.pointerId, btnAt(e.clientX, e.clientY)); recompute();
+});
 document.addEventListener('pointermove', e => { if (!fingers.has(e.pointerId)) return; fingers.set(e.pointerId, btnAt(e.clientX, e.clientY)); recompute(); });
 const lift = e => { fingers.delete(e.pointerId); recompute(); };
 document.addEventListener('pointerup', lift);
@@ -96,14 +112,30 @@ document.addEventListener('pointercancel', lift);
 document.addEventListener('contextmenu', e => e.preventDefault());
 window.addEventListener('blur', () => { fingers.clear(); recompute(); });
 
-let fsTried = false;
+// ---- Full screen. Browsers only allow it from a tap, so every tap asks again until it is full screen.
+const startEl = document.getElementById('start');
+document.getElementById('startWho').textContent = 'PLAYER ' + player;
+const d = document.documentElement;
+const canFullscreen = !!(d.requestFullscreen || d.webkitRequestFullscreen);
+const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+// Opened from a home-screen icon: the browser bar is already gone.
+const installed = matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+if (installed) startEl.classList.add('hide');
+else if (!canFullscreen) {
+  // iPhone Safari has no full screen for web pages; a home-screen icon opens without the browser bar.
+  document.getElementById('startHint').textContent = 'For full screen: tap Share, then "Add to Home Screen", and open DerpWars from the new icon.';
+}
 function goFullscreen() {
-  if (fsTried) return; fsTried = true;
-  const d = document.documentElement;
-  (d.requestFullscreen ? d.requestFullscreen() : Promise.resolve())
+  if (installed || isFullscreen() || !canFullscreen) return;
+  const req = d.requestFullscreen ? d.requestFullscreen({ navigationUI: 'hide' }) : d.webkitRequestFullscreen();
+  Promise.resolve(req)
     .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'))
     .catch(() => {});
 }
+// Left full screen (back gesture, notification…): show the start screen so the next tap restores it.
+const onFsChange = () => { if (!isFullscreen() && canFullscreen && !installed) { startEl.classList.remove('hide'); fingers.clear(); recompute(); } };
+document.addEventListener('fullscreenchange', onFsChange);
+document.addEventListener('webkitfullscreenchange', onFsChange);
 
 // ---- Connection to the TV.
 let conn = null;
