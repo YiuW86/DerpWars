@@ -4,56 +4,133 @@ A second sheet per character with its new moves: an alternate light attack, two 
 
 How to use:
 
-1. Open a **new chat** in the image generator for each character.
-2. Upload **only that character's art** (`assets/src/<name>_ref.webp`), facing right.
-3. Paste the template below, then replace the `[BRACKETS]` with that character's block from "Moves per character" further down.
-4. Save the result as `assets/src/<name>_moves.webp`.
+1. Each character gets **two sheets**: a MOVES sheet (the character doing the 4 moves) and an FX sheet (things that fly or travel on their own: thrown items, splats, shockwaves, small effects). The game moves FX on its own, so they must not be baked into the character frames.
+2. Open a **new chat** in the image generator for each sheet.
+3. Upload **only that character's art** (`assets/src/<name>_ref.webp`). If it faces left (chicken, panda, fox, hamster, frog, cat), flip it horizontally first so it faces right.
+4. Fill in the `[BRACKETS]` from that character's block in "Moves per character" below, and paste the whole block.
+5. Save the results as `assets/src/<name>_moves.webp` and `assets/src/<name>_fx.webp`.
+
+Bracket tips:
+- `[LIMBS]`: what holds things. "paws" for most, "wings" for the chicken, "boxing gloves" for the panda.
+- `[BODY PARTS]`: the parts that must stay identical, e.g. "ears", "comb and wattle", "crest", "helmet".
+- `[LIMB COUNT]`: e.g. "2 arms with paws, 2 legs, 1 tail" or "2 wings and 2 legs with feet".
+- Each row description lists the 6 frames one by one. Say in every row where the weapon is (held, put away, thrown), and for thrown items say in which frames they appear.
+- `[THROWN ITEMS]`: one line per thrown item with its row and the frames it may appear in, or "This character throws nothing in this sheet."
+
+Lessons from the earlier sheets, already built into the template:
+- The head lock keeps ears, crests and combs from changing shape. Spins are drawn by twisting the body, never by showing the back.
+- Dizzy stars, feathers and effects must never touch the head, or the slicer cuts them into the head.
+- Name the exact number of limbs and say what holds the weapon, or the generator adds hands or a third arm.
+- A thrown item must be explicitly gone after release, or it stays in the paw too.
+- Air frames are described as "raised in the cell", so the character keeps its size.
 
 ---
 
-## Template
+## Template 1: moves sheet
 
 ```
-Create a 2D game sprite sheet of the character in the attached image: [CHARACTER NAME], a derpy [ANIMAL] holding [WEAPON]. Copy the character exactly from the attached image: same species, colors, markings, outfit, proportions and weapon. Draw only this one character. Do not mix in any other animal.
+Create a 2D game sprite sheet of the character in the attached image: [CHARACTER NAME], a derpy [ANIMAL] holding [WEAPON]. Copy the character exactly from the attached image: same species, colors, markings, [BODY PARTS], outfit, proportions and weapon. Draw only this one character. Do not mix in any other animal.
 
 LAYOUT (exact)
 - Landscape image, 3:2 ratio, solid pure black background.
 - Title at the top center in white bold capitals: "[CHARACTER NAME] - MOVES".
 - Below it, a grid of 4 rows x 6 columns of equal square cells, separated by thin, straight, dark gray lines (1-2 px). Every cell has a border.
 - A narrow label column on the left, outside the grid, with one white bold label per row: LIGHT, SPECIAL 1, SPECIAL 2, ULTIMATE.
-- Exactly one pose of the character per cell, centered, whole body visible, never touching or crossing the cell borders. Same character size in every cell. Feet on the same ground height in every cell, except frames where the move is in the air.
+- Exactly one pose of the character per cell, centered, whole body visible, never touching or crossing the cell borders. Same character size in every cell. Feet on the same ground height in every cell, except the frames where the row says the character is in the air (then it is raised in the cell, at the same size).
 - The character faces RIGHT in every cell.
-- Each row is one move in 6 frames, read left to right: 1 ready, 2 wind-up, 3 anticipation, 4 the hit or release at full extension, 5 follow-through, 6 recovery back toward the ready pose.
 
 STYLE
-High-polish painted cartoon look, soft shading, clean dark outline, cute chibi proportions with a big head. Expressive, goofy, derpy face. No background scenery, no floor, no shadows under the feet, no text except the title and the row labels. Effects (impact stars, dust, sparks, glow, small objects the move creates) stay small, stay inside the cell, and never cover the face.
+High-polish painted cartoon look, soft shading, clean dark outline, cute chibi proportions with a big head. Expressive, goofy, derpy face. No background scenery, no floor, no shadows under the feet, no text except the title and the row labels.
+Effects in this sheet stay small, stay close to the character, stay inside the cell and never cover or touch the face or head: small yellow impact stars, small dust puffs at the feet, small sparks, a soft glow. Nothing flies away from the character in this sheet: thrown items in flight, splats, projectiles and shockwaves are drawn on a separate sheet.
 
-ROW 1 - LIGHT: [LIGHT NAME]
-[LIGHT DESCRIPTION]
+ROW 1 - LIGHT: [LIGHT NAME] ([SHORT DESCRIPTION])
+[WHERE THE WEAPON IS IN THIS ROW]
+1 ...
+2 ...
+3 ...
+4 the hit at full extension, one small impact star at the point of contact.
+5 ...
+6 ...
 
-ROW 2 - SPECIAL 1: [SPECIAL 1 NAME]
-[SPECIAL 1 DESCRIPTION]
+ROW 2 - SPECIAL 1: [SPECIAL 1 NAME] ([SHORT DESCRIPTION])
+[WHERE THE WEAPON IS IN THIS ROW]
+1 ... 6 ...
 
-ROW 3 - SPECIAL 2: [SPECIAL 2 NAME]
-[SPECIAL 2 DESCRIPTION]
+ROW 3 - SPECIAL 2: [SPECIAL 2 NAME] ([SHORT DESCRIPTION])
+[WHERE THE WEAPON IS IN THIS ROW]
+1 ... 6 ...
 
-ROW 4 - ULTIMATE: [ULTIMATE NAME]
-[ULTIMATE DESCRIPTION]
-The ultimate is the most dramatic row: bigger poses, a brighter glow or aura, but the character keeps the same size as in the other rows.
+ROW 4 - ULTIMATE: [ULTIMATE NAME] ([SHORT DESCRIPTION])
+The most dramatic row: fierce faces, a soft [AURA COLOR] glow around the character in frames 1-4, but the character keeps the same size as in the other rows.
+1 ... 6 ...
 
-THROWN OR FIRED OBJECTS
-If a move throws or fires something, it leaves the paw at frame 4. From frame 5 on the paw is empty or back on [WEAPON], and the thrown object does not appear in that cell again.
+THROWN OBJECTS
+[THROWN ITEMS]
+A thrown item leaves the [LIMBS] at frame 4, still just touching. From frame 5 on it does not appear in that cell again. [WEAPON] is in the character's [LIMBS] in every cell unless a row says otherwise.
 
 ANATOMY RULES (very important)
-- HEAD LOCK: keep the head at the same angle, the same size and the same 3/4 view facing right in every frame, unless the move description says the character spins or curls up. Only the body, limbs and expression change. This keeps the ears, horns or crest identical in every frame.
+- HEAD LOCK: the head keeps the same angle, the same size and the same 3/4 view facing right in every frame. Only the body, limbs and expression change. This keeps the [BODY PARTS] identical in every frame. Spins are shown by twisting the body and swinging the weapon around it, never by showing the back.
 - Exactly 2 eyes, each with exactly 1 pupil. Exactly 1 mouth, 1 nose or beak.
-- Exactly the ears, arms, legs, wings and tail the character has in the attached image: never an extra one, never a missing one, never a duplicated ear or arm.
-- Exactly ONE [WEAPON] per cell, unless a move description says it is put away or thrown. Never two weapons, never a second copy floating nearby.
+- Exactly [LIMB COUNT], as in the reference: never an extra one, never a missing one, never a duplicated limb. The [LIMBS] hold [WEAPON].
+- Exactly ONE [WEAPON] per cell, unless a row says it is put away or thrown. Never two, never a second copy floating nearby.
+- A thrown item appears only in the frames its row names; nowhere else on the sheet.
 - One solid character per cell: no ghosting, no motion trails of the body, no afterimages, no overlapping duplicate poses.
 
 DO NOT (negative prompt)
-Do not draw: more than one character in a cell, a second animal, character fusion or hybrids, a different species, changed colors or markings, extra eyes, multiple pupils in one eye, cross-eyed or mismatched pupils, extra ears, a third ear, extra arms, extra legs, extra paws, extra tails, missing limbs, merged or floating limbs, two weapons, a duplicated weapon, the thrown object still in the paw after release, afterimages, ghost copies, motion-blur copies of the body, effects covering the face, a tilted or turned head that changes the ear shape, a character facing left, a character cut off by the cell border, a character crossing into the next cell, inconsistent size between cells, a white, gray, gradient or scenic background, floor, ground shadows, watermark, signature, logo, extra text, frame numbers, captions, move names inside the grid, blurry or sketchy lines, 3D render, photo-realism, pixel art.
+Do not draw: more than one character in a cell, a second animal, a baby or second copy of the character, character fusion or hybrids, a different species, changed colors or markings, extra eyes, multiple pupils in one eye, mismatched pupils, a second mouth, nose or beak, extra ears, a changed [BODY PARTS], extra arms, hands or wings, extra legs, extra feet, extra tails, missing limbs, merged or floating limbs, two weapons, a duplicated weapon, the thrown item still in the [LIMBS] after frame 4, thrown items flying away from the character, splats, big shockwaves leaving the cell, afterimages, ghost copies, motion-blur copies of the body, effects covering the face, stars or effects touching the head, a tilted or turned head that changes the [BODY PARTS], a back view, a character facing left, a character cut off by the cell border, a character crossing into the next cell, inconsistent size between cells, a white, gray, gradient or scenic background, floor, ground shadows, watermark, signature, logo, extra text, frame numbers, captions, move names inside the grid, blurry or sketchy lines, 3D render, photo-realism, pixel art.
 ```
+
+---
+
+## Template 2: FX sheet
+
+Everything the game moves on its own. Pick up to 4 rows from the list under "FX rows per character". If a character needs fewer, use BITS for the rest.
+
+```
+Create a 2D game effects sprite sheet for the character in the attached image, [CHARACTER NAME]. Do NOT draw the character itself anywhere: this sheet contains only the items and effects listed below, in the same painted cartoon style as the character.
+
+LAYOUT (exact)
+- Landscape image, 3:2 ratio, solid pure black background.
+- Title at the top center in white bold capitals: "[CHARACTER NAME] - FX".
+- Below it, a grid of 4 rows x 6 columns of equal square cells, separated by thin, straight, dark gray lines (1-2 px). Every cell has a border.
+- A narrow label column on the left, outside the grid, with one white bold label per row: [ROW 1 LABEL], [ROW 2 LABEL], [ROW 3 LABEL], BITS.
+- Exactly one item or effect per cell, centered, never touching or crossing the cell borders.
+
+STYLE
+High-polish painted cartoon look, soft shading, clean dark outline, bright saturated colors, matching the attached character. No background scenery, no floor, no shadows, no text except the title and the row labels.
+
+ROW 1 - [ROW 1 LABEL]
+[6 frames. A flying item is a loop: the same item at the same size in every cell, rotated 60 degrees more in each cell (0, 60, 120, 180, 240, 300), no motion lines.]
+
+ROW 2 - [ROW 2 LABEL]
+[6 frames in order. An impact goes: squash, burst, widest, sliding or fading, small leftover.]
+
+ROW 3 - [ROW 3 LABEL]
+[6 frames in order. A ground effect has its bottom edge on the same line in every cell, seen from the side.]
+
+ROW 4 - BITS (small effects)
+1 small yellow impact star, 4 points.
+2 big yellow-white impact burst, spiky, white center.
+3 [A SMALL LOOSE BIT OF THE CHARACTER: a feather, a tuft of fur, a leaf].
+4 the same bit turned the other way, drifting.
+5 a small round brown dust puff.
+6 a soft [AURA COLOR] glow ring, the ultimate aura, empty in the middle.
+
+DO NOT (negative prompt)
+Do not draw: [CHARACTER NAME], any animal, any character, faces on the items or effects, hands, paws, [WEAPON] unless a row asks for it, more than one item per cell, items of different sizes within a loop row, a white, gray, gradient or scenic background, floor, shadows, items cut off by the cell border, items crossing into the next cell, watermark, signature, logo, extra text, frame numbers, captions, blurry or sketchy lines, 3D render, photo-realism, pixel art.
+```
+
+### FX rows per character
+
+| Character | Row 1 | Row 2 | Row 3 | BITS 3-4 | Aura |
+|---|---|---|---|---|---|
+| Axe Chicken | EGG (tumbling) | SPLAT (egg breaks into yolk) | SHOCKWAVE (dust wave) | white feather | orange |
+| Boxing Panda | BAMBOO (a stalk, for the snack) | PUNCH (fist-shaped impact bursts) | LAUNCH (upward dust and stars) | tuft of black and white fur | red |
+| Rocket Fox | PEBBLE (small grey rock) | DIRT (burst from the pounce landing) | SWOOSH (speed streak of the cannonball) | tuft of orange fur | yellow |
+| Bazooka Hamster | SEED (sunflower seed) | BLAST (ground blast for the recoil hop) | FIREWORK (colorful explosion) | tuft of fur | rainbow |
+| Sir Raccoon | BANANA (peel, flat on the floor then squashed) | COIN (stolen coin spinning) | WAVE (golden crescent slash) | grey fur tuft | gold |
+| Shield Frog | TONGUE (tongue tip, stretching lengths) | SPLASH (belly-flop dust splash) | CROAK (round sound rings growing) | small green leaf | green |
+| Paper Cat | HAIRBALL (tumbling) | CRANE (paper crane flapping) | GOO (hairball sticking, then fading) | grey fur tuft | purple |
 
 ---
 
