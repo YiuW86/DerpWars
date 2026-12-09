@@ -33,6 +33,9 @@
   .face .x { left: 0; top: 4%; background: #d4333b; border-color: #ff7d84; }
   .face .b { right: 0; top: 0; width: 34%; height: 34%; font-size: 22px; background: #2f6fb0; border-color: #9fd4ff; }
   .face .b small { font-size: 10px; }
+  /* Kart racing: GAS is the big main button, NITRO glows orange. */
+  body[data-layout="race"] .face .x { background: #ff8a1f; border-color: #ffd36b; }
+  body[data-layout="race"] .face .a { width: 54%; height: 54%; }
   #rotate { display: none; position: fixed; inset: auto 0 0 0; text-align: center; font: bold 14px sans-serif; padding: 6px; background: rgba(0,0,0,.5); }
   #start { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 18px; background: var(--pc); text-align: center; padding: 20px; }
@@ -138,6 +141,17 @@ const onFsChange = () => { if (!isFullscreen() && canFullscreen && !installed) {
 document.addEventListener('fullscreenchange', onFsChange);
 document.addEventListener('webkitfullscreenchange', onFsChange);
 
+// ---- Button labels follow the game on the TV: fighting or kart racing.
+const LABELS = {
+  fight: { x: 'HIT', a: 'JUMP', b: 'BLOCK' },
+  race: { x: 'NITRO', a: 'GAS', b: 'BRAKE' },
+};
+function applyLayout(layout) {
+  const L = LABELS[layout] || LABELS.fight;
+  for (const k of ['x', 'a', 'b']) document.querySelector(`.face .${k} small`).textContent = L[k];
+  document.body.dataset.layout = layout;
+}
+
 // ---- Connection to the TV.
 let conn = null;
 function send() { if (conn && conn.open) conn.send({ p: player - 1, s: state, c: taps }); }
@@ -151,6 +165,7 @@ else {
     setStatus('Connecting…');
     conn = peer.connect(room, { serialization: 'json' });
     conn.on('open', () => { setStatus('● Connected'); send(); });
+    conn.on('data', d => { if (d && d.layout) applyLayout(d.layout); });
     conn.on('close', () => { setStatus('Disconnected. Reconnecting…'); setTimeout(connect, 1500); });
     conn.on('error', () => {});
   };

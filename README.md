@@ -1,6 +1,6 @@
 # DerpWars
 
-A 2-player couch brawler with derpy animals, made for the big screen. It runs in any browser, with no install and no build step.
+A couch party game with derpy animals, made for the big screen, with two mini games: **Derp Fight** (a 2-player brawler) and **Derp Kart** (a kart race). It runs in any browser, with no install and no build step.
 
 ## Play
 
@@ -29,7 +29,9 @@ Press **P** for fullscreen. Browsers only allow music after the first key press 
 
 ## Modes
 
-The game opens on a menu (up / down to choose, A or attack to start):
+The game opens on a menu: first pick the mini game (Derp Fight or Derp Kart), then its mode (up / down to choose, A or attack to confirm, B to go back).
+
+Derp Fight:
 
 - **Practice:** fight a training dummy that stands still. No timer and no KO; its health refills a moment after you stop hitting it.
 - **VS PC:** one player against the computer, best of 3. The CPU picks a random fighter after you lock in.
@@ -45,9 +47,20 @@ Press B / back on the character select screen to return to the menu.
 - **Air combo:** attack in the air. While attacking you fall very slowly (about 1.4 seconds of hang time per jump), and air attacks recover faster, so you can chain them.
 - **Smash:** run in one direction for a moment (a yellow glow and dust show it's charged), then attack. The hit launches the other player across the stage, where they bounce off the walls, floor and ceiling, losing speed with each bounce. Ranged fighters' shots launch too.
 
+## Derp Kart
+
+- **1 Player:** race 5 CPU karts. **2 Players:** split screen (1P top, 2P bottom) plus 4 CPU karts. 3 laps.
+- Pick a kart (11 karts), then a track: Meadow Run, Desert Dash or Snow Spin.
+- **Gas:** A, ▲ or W / ↑. **Brake:** B, ▼ or S / ↓. **Steer:** ◀ ▶. **Nitro:** X (F / Enter on the keyboard).
+- Drive through the **?** boxes to collect nitro (up to 3). Each kart has its own boxes, so a CPU ahead never takes yours. Nitro gives about 2 seconds of extra speed.
+- Leaving the road slows you down; bumping into a kart from behind slows you too.
+- The minimap on the right shows the track with a dot for every kart (big dots with a white ring are the players).
+- After the race the top 3 stand on a 1-2-3 podium. A races again, B goes to the menu. Start pauses the race.
+- Phones relabel their buttons during races: X = NITRO, A = GAS, B = BRAKE.
+
 ## Music
 
-`assets/audio/select_theme.mp3` plays on the menu and select screens, `assets/audio/battle_theme.mp3` during fights.
+`assets/audio/select_theme.mp3` plays on the menu and select screens, `assets/audio/battle_theme.mp3` during fights and races.
 
 ## Phones as gamepads
 
@@ -76,7 +89,7 @@ Best of 3 rounds, 60 seconds per round.
 
 ## Project layout
 
-- `index.html`, `js/game.js`: the game.
+- `index.html`, `js/game.js`: the game and the fight. `js/race.js`: the kart race.
 - `assets/bg/`: select screen and arena backgrounds. `assets/audio/`: select-screen music.
 - `assets/src/`: the original sprite sheets and character art.
-- `assets/sprites/`: transparent frame atlases, portraits and projectiles made from `assets/src` by `tools/slicer.html` (run it with the dev server and press "Slice and save" after you replace a sprite sheet).
+- `assets/sprites/`: transparent frame atlases, portraits and projectiles made from `assets/src` by `tools/slicer.html` (run it with the dev server and press "Slice and save" after you replace a sprite sheet). The kart sheets (`assets/src/kart_*.webp`) are cut by `tools/kart_slicer.html` into `assets/sprites/kart_*.png` and `karts.js`.

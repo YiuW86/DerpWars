@@ -175,6 +175,12 @@ const phone = [0, 1].map(() => ({ state: {}, counts: {}, seen: null, conn: null,
 const qrCanvas = [null, null];
 let phoneNet = 'off', phoneRoom = null;
 
+// The phones show button labels for the current game ('fight' or 'race'); the TV tells them which.
+let phoneLayout = 'fight';
+function setPhoneLayout(layout) {
+  phoneLayout = layout;
+  for (const ph of phone) if (ph.conn && ph.conn.open) { try { ph.conn.send({ layout }); } catch (e) {} }
+}
 let roomRetries = 0;
 function startPhoneHost(fresh = false) {
   if (typeof Peer === 'undefined' || typeof qrcode === 'undefined' || location.protocol === 'file:') { phoneNet = 'unavailable'; return; }
@@ -187,6 +193,7 @@ function startPhoneHost(fresh = false) {
   phoneNet = 'starting';
   peer.on('open', () => { phoneNet = 'ready'; makeQrCodes(room); });
   peer.on('connection', conn => {
+    conn.on('open', () => { try { conn.send({ layout: phoneLayout }); } catch (e) {} });
     conn.on('data', d => {
       if (!d || typeof d.p !== 'number' || !d.s) return;
       const p = d.p === 1 ? 1 : 0;
@@ -338,10 +345,14 @@ function drawFrame(id, index, x, y, height, facing, flash = 0, alpha = 1, squash
 // Scenes
 // ---------------------------------------------------------------------------
 let scene = null;
-function go(next) { scene = next; scene.enter && scene.enter(); }
+function go(next) {
+  if (scene && scene.leave) scene.leave();
+  scene = next; scene.enter && scene.enter();
+  setPhoneLayout(scene.padLayout || 'fight');
+}
 
 // Remember choices between scenes.
-const game = { picks: [null, null], cpu: false, map: 0, mode: 'cpu' };
+const game = { picks: [null, null], cpu: false, map: 0, mode: 'cpu', game: null, raceMode: 'race1' };
 
 // --- Character select ------------------------------------------------------
 const SelectScene = {
@@ -459,26 +470,57 @@ const MODES = [
   { id: 'pvp', name: 'PLAYER VS PLAYER', desc: 'Two players on one screen. Best of 3.' },
 ];
 const CPU_NAME = () => (game.mode === 'practice' ? 'DUMMY' : 'CPU');
+// The mini games. Each has its own list of modes; the kart game lives in js/race.js.
+const GAMES = [
+  { id: 'fight', name: 'DERP FIGHT', desc: 'Brawl it out with derpy fighters.' },
+  { id: 'race', name: 'DERP KART', desc: 'Race karts, grab nitro, win the podium.' },
+];
+const gameModes = id => (id === 'fight' ? MODES : RACE_MODES);
 const MenuScene = {
-  enter() { this.sel = Math.max(0, MODES.findIndex(m => m.id === game.mode)); this.t = 0; playMusic('select', 0.7); input[1].cpu = null; },
+  // Level 0 picks the mini game, level 1 its mode. Coming back from a game lands on that game's modes.
+  enter() {
+    this.level = game.game ? 1 : 0; this.t = 0; this.pickSel();
+    playMusic('select', 0.7); input[1].cpu = null;
+  },
+  items() { return this.level === 0 ? GAMES : gameModes(game.game); },
+  pickSel() {
+    const cur = this.level === 0 ? game.game : (game.game === 'fight' ? game.mode : game.raceMode);
+    this.sel = Math.max(0, this.items().findIndex(m => m.id === cur));
+  },
   update(dt) {
     this.t += dt;
-    if (anyPressed('up')) { this.sel = (this.sel + MODES.length - 1) % MODES.length; sfx('move'); }
-    if (anyPressed('down')) { this.sel = (this.sel + 1) % MODES.length; sfx('move'); }
-    // The very first button press only wakes the game up (music); it doesn't pick a mode.
+    const items = this.items();
+    if (anyPressed('up')) { this.sel = (this.sel + items.length - 1) % items.length; sfx('move'); }
+    if (anyPressed('down')) { this.sel = (this.sel + 1) % items.length; sfx('move'); }
+    // The very first button press only wakes the game up (music); it doesn't pick anything.
     const awake = this.awake; this.awake = anyInputSeen;
-    if (anyPressed('confirm') && this.t > 0.25 && awake) { game.mode = MODES[this.sel].id; sfx('lock'); go(SelectScene); }
+    if (anyPressed('confirm') && this.t > 0.25 && awake) {
+      sfx('lock');
+      if (this.level === 0) { game.game = items[this.sel].id; this.level = 1; this.t = 0; this.pickSel(); }
+      else if (game.game === 'fight') { game.mode = items[this.sel].id; go(SelectScene); }
+      else { game.raceMode = items[this.sel].id; go(KartSelectScene); }
+    } else if (anyPressed('back') && this.level === 1) { sfx('back'); this.level = 0; this.pickSel(); }
   },
   draw() {
     drawCover(IMG.select);
     ctx.fillStyle = 'rgba(10,5,30,0.72)'; ctx.fillRect(0, 0, W, H);
     const bob = Math.sin(this.t * 2) * 8;
     text('DERPWARS', W / 2, 190 + bob, 170, '#ffe066', 'center', '#3a1260', 22);
-    // Two fighters on the sides, facing each other.
-    drawPortrait(CHARS[Math.floor(this.t / 3) % CHARS.length].id, 300, 980, 520, 'R');
-    drawPortrait(CHARS[(Math.floor(this.t / 3) + 3) % CHARS.length].id, W - 300, 980, 520, 'L');
+    const items = this.items();
+    const showRace = this.level === 0 ? items[this.sel].id === 'race' : game.game === 'race';
+    if (showRace && typeof drawKart === 'function') {
+      // Two cheering karts on the sides.
+      const ids = KART_IDS, k = Math.floor(this.t / 3);
+      drawKart(ids[k % ids.length], 'front', 300, 960, 380);
+      drawKart(ids[(k + 5) % ids.length], 'front', W - 300, 960, 380);
+    } else {
+      // Two fighters on the sides, facing each other.
+      drawPortrait(CHARS[Math.floor(this.t / 3) % CHARS.length].id, 300, 980, 520, 'R');
+      drawPortrait(CHARS[(Math.floor(this.t / 3) + 3) % CHARS.length].id, W - 300, 980, 520, 'L');
+    }
+    if (this.level === 1) text(GAMES.find(g => g.id === game.game).name, W / 2, 300, 50, '#fff', 'center', '#3a1260', 8);
     const bw = 760, bh = 120, x = W / 2 - bw / 2;
-    MODES.forEach((m, i) => {
+    items.forEach((m, i) => {
       const y = 360 + i * 165, sel = i === this.sel;
       ctx.save();
       if (sel) { ctx.shadowColor = '#ffe066'; ctx.shadowBlur = 30; }
@@ -488,7 +530,7 @@ const MenuScene = {
       text(m.name, W / 2, y + 52, sel ? 62 : 54, '#fff', 'center', '#3a1260', 10);
       text(m.desc, W / 2, y + 98, 26, sel ? '#fff7d0' : '#c8b8ff', 'center', 'rgba(0,0,0,0.5)', 4);
     });
-    text('UP / DOWN: CHOOSE      A / ATTACK: START', W / 2, 880, 34, '#ffe066');
+    text(this.level === 0 ? 'UP / DOWN: CHOOSE      A / ATTACK: OK' : 'UP / DOWN: CHOOSE      A / ATTACK: START      B: BACK', W / 2, 880, 34, '#ffe066');
     drawPhonePanel(0, 100, 290);
     drawPhonePanel(1, W - 100, 290);
     if (!anyInputSeen) {
