@@ -22,25 +22,26 @@ const FONT = '"Arial Black", "Trebuchet MS", Impact, sans-serif';
 const P_COLORS = ['#ff4d4d', '#38b6ff'];
 
 // Characters. refFacing = which way the reference portrait looks ('L' or 'R').
+// size = drawing scale so every fighter's head top (not ears, combs or weapons) is at the same height.
 // Sprite sheets all face left. Attack frame times are in seconds for the 6 attack frames.
 // hits: attack frame index -> melee hit. shoot: attack frame index where the projectile leaves.
 const CHARS = [
-  { id: 'chicken', name: 'AXE CHICKEN', refFacing: 'L', speed: 380, jump: 1250,
+  { id: 'chicken', size: 1.04, name: 'AXE CHICKEN', refFacing: 'L', speed: 380, jump: 1250,
     atk: { times: [0.08, 0.13, 0.13, 0.07, 0.18, 0.2], cooldown: 0.25,
            hits: { 3: { dmg: 13, range: 240, kb: 650 } } } },
-  { id: 'panda', name: 'BOXING PANDA', refFacing: 'L', speed: 460, jump: 1300,
+  { id: 'panda', size: 0.94, name: 'BOXING PANDA', refFacing: 'L', speed: 460, jump: 1300,
     atk: { times: [0.05, 0.08, 0.08, 0.08, 0.11, 0.13], cooldown: 0.15,
            hits: { 1: { dmg: 5, range: 200, kb: 250 }, 3: { dmg: 6, range: 210, kb: 330 }, 4: { dmg: 8, range: 220, kb: 620 } } } },
-  { id: 'fox', name: 'ROCKET FOX', refFacing: 'L', speed: 480, jump: 1400,
+  { id: 'fox', size: 1.19, name: 'ROCKET FOX', refFacing: 'L', speed: 480, jump: 1400,
     atk: { times: [0.05, 0.08, 0.1, 0.06, 0.1, 0.1], cooldown: 0.2, shoot: { 3: 'rock' } } },
-  { id: 'hamster', name: 'BAZOOKA HAMSTER', refFacing: 'L', speed: 330, jump: 1150,
+  { id: 'hamster', size: 0.98, name: 'BAZOOKA HAMSTER', refFacing: 'L', speed: 330, jump: 1150,
     atk: { times: [0.08, 0.16, 0.06, 0.12, 0.2, 0.16], cooldown: 0.45, shoot: { 2: 'rocket' } } },
-  { id: 'raccoon', name: 'SIR RACCOON', refFacing: 'R', speed: 440, jump: 1300,
+  { id: 'raccoon', size: 1.19, name: 'SIR RACCOON', refFacing: 'R', speed: 440, jump: 1300,
     atk: { times: [0.05, 0.1, 0.09, 0.1, 0.1, 0.14], cooldown: 0.2,
            hits: { 2: { dmg: 8, range: 230, kb: 380 }, 4: { dmg: 8, range: 250, kb: 540 } } } },
-  { id: 'frog', name: 'SHIELD FROG', refFacing: 'L', speed: 420, jump: 1500,
+  { id: 'frog', size: 0.94, name: 'SHIELD FROG', refFacing: 'L', speed: 420, jump: 1500,
     atk: { times: [0.06, 0.1, 0.08, 0.1, 0.1, 0.14], cooldown: 0.2, shoot: { 2: 'shield' }, holdFrame: 3 } },
-  { id: 'cat', name: 'PAPER CAT', refFacing: 'L', speed: 430, jump: 1350,
+  { id: 'cat', size: 1.0, name: 'PAPER CAT', refFacing: 'L', speed: 430, jump: 1350,
     atk: { times: [0.06, 0.09, 0.09, 0.07, 0.1, 0.14], cooldown: 0.2, shoot: { 3: 'plane' } } },
 ];
 const CHAR_BY_ID = Object.fromEntries(CHARS.map(c => [c.id, c]));
@@ -337,7 +338,7 @@ function drawFrame(id, index, x, y, height, facing, flash = 0, alpha = 1, squash
   const m = META.chars[id]; const f = m.frames[index]; const img = IMG[id];
   if (!f || !img) return;
   const [sx, sy, w, h, ax, ay] = f;
-  const s = height / m.bodyH, kx = s * (1 - squash / 2), ky = s * (1 + squash);
+  const s = height * (CHAR_BY_ID[id].size || 1) / m.bodyH, kx = s * (1 - squash / 2), ky = s * (1 + squash);
   ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y);
   if (facing > 0) ctx.scale(-1, 1);
   ctx.drawImage(img, sx, sy, w, h, -ax * kx, -ay * ky, w * kx, h * ky);

@@ -36,6 +36,9 @@
   /* Kart racing: GAS is the big main button, NITRO glows orange. */
   body[data-layout="race"] .face .x { background: #ff8a1f; border-color: #ffd36b; }
   body[data-layout="race"] .face .a { width: 54%; height: 54%; }
+  .dpad, .middle .btn { position: relative; }
+  .pl-editing main { position: relative; z-index: 5; }
+  #gear { font-size: 22px; padding: 2px 10px; margin-left: 10px; border-radius: 10px; background: rgba(0,0,0,.25); cursor: pointer; }
   #rotate { display: none; position: fixed; inset: auto 0 0 0; text-align: center; font: bold 14px sans-serif; padding: 6px; background: rgba(0,0,0,.5); }
   #start { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 18px; background: var(--pc); text-align: center; padding: 20px; }
@@ -50,7 +53,7 @@
 </style>
 </head>
 <body>
-<header><span class="who" id="who">PLAYER ?</span><span class="status" id="status">Connecting…</span></header>
+<header><span class="who" id="who">PLAYER ?</span><span><span class="status" id="status">Connecting…</span><span id="gear" title="Move and resize the buttons">⚙</span></span></header>
 <main>
   <div class="dpad">
     <div class="btn u" data-a="up,jump">▲</div>
@@ -71,6 +74,7 @@
 <div id="rotate">Tip: turn your phone sideways</div>
 <div id="start"><div class="big" id="startWho">PLAYER ?</div><div class="big">TAP TO PLAY</div><div class="hint" id="startHint"></div></div>
 <script src="js/vendor/peerjs.min.js"></script>
+<script src="js/pad-layout.js"></script>
 <script>
 'use strict';
 const params = new URLSearchParams(location.search);
@@ -115,6 +119,25 @@ document.addEventListener('pointerup', lift);
 document.addEventListener('pointercancel', lift);
 document.addEventListener('contextmenu', e => e.preventDefault());
 window.addEventListener('blur', () => { fingers.clear(); recompute(); });
+
+// ---- ⚙ opens the layout editor: drag, resize and fade the buttons. Saved on this phone.
+const editor = PadLayout({
+  storageKey: 'derpwars-pad-layout',
+  fadeEl: document.querySelector('main'),
+  items: [
+    { key: 'dpad', el: document.querySelector('.dpad'), label: 'D-pad' },
+    { key: 'x', el: document.querySelector('.face .x'), label: 'X' },
+    { key: 'a', el: document.querySelector('.face .a'), label: 'A' },
+    { key: 'b', el: document.querySelector('.face .b'), label: 'B' },
+    { key: 'start', el: document.querySelector('[data-a="start"]'), label: 'START' },
+    { key: 'back', el: document.querySelector('.middle [data-a="back"]'), label: 'BACK' },
+  ],
+  onOpen: () => { fingers.clear(); recompute(); },
+});
+document.getElementById('gear').addEventListener('pointerdown', e => {
+  if (!startEl.classList.contains('hide')) return;
+  e.preventDefault(); e.stopPropagation(); editor.open();
+});
 
 // ---- Full screen. Browsers only allow it from a tap, so every tap asks again until it is full screen.
 const startEl = document.getElementById('start');

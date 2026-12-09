@@ -74,6 +74,7 @@ The character select screen shows a QR code for each player. Scan it with a phon
 - iPhone Safari can't make web pages full screen. Instead tap Share → "Add to Home Screen" and open the pad from the new icon; it then opens without the browser bar. Android can do the same for an app-like icon.
 - The TV keeps the same room code across reloads (it is saved in the TV's browser), so phones and home-screen icons keep working. If that code is busy, for example because the game is open in two tabs, the TV makes a new one and you scan again.
 - The music still starts with the first button press, from the phone, a key or a gamepad.
+- Tap **⚙** at the top right of the phone controller to move, resize or fade its buttons. Each phone remembers its own layout.
 
 ## Fighters
 
@@ -93,6 +94,7 @@ Best of 3 rounds, 60 seconds per round.
 
 - The APK holds the whole game (art, music, code), so it plays with no internet. It opens full screen in landscape and keeps the screen on.
 - Phones and tablets show on-screen controls for player 1: D-pad on the left, X (hit / nitro), A (jump / gas) and B (block / brake) on the right, BACK and PAUSE at the top. You can slide your thumb around the D-pad. The same controls appear when the game is opened in a phone browser.
+- Tap **⚙** (next to PAUSE) to move, resize or fade the on-screen buttons: drag a button to move it, tap it and use **Size**, use **Show** for transparency. **Reset** puts everything back. The layout is saved on that phone.
 - A Bluetooth controller works too.
 - Player 2 can join from another phone with the QR code, but only when both phones have internet; the QR opens the controller page on GitHub Pages, so Pages has to be turned on.
 - Every push to `main` (or `main-yqef2t`) rebuilds the APK with GitHub Actions (`.github/workflows/android.yml`) and replaces the file on the Releases page. A new APK installs over the old one.

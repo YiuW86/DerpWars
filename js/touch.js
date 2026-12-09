@@ -32,6 +32,7 @@
     background: rgba(40,25,80,.6); }
   #touch .start { right: calc(2.5vmin + env(safe-area-inset-right)); }
   #touch .back { left: calc(2.5vmin + env(safe-area-inset-left)); }
+  #touch .gear { right: calc(17vmin + env(safe-area-inset-right)); width: 6vmin; font-size: 3.4vmin; }
   #touch.race .x { background: #ff8a1f; }
   #touch.race .a { width: 22vmin; height: 22vmin; }`;
   const style = document.createElement('style'); style.textContent = css; document.head.appendChild(style);
@@ -45,7 +46,8 @@
       <div class="tb b" data-a="block,back">B<small id="tbb">BLOCK</small></div>
     </div>
     <div class="tb sys back" data-a="back">BACK</div>
-    <div class="tb sys start" data-a="start">PAUSE</div>`;
+    <div class="tb sys start" data-a="start">PAUSE</div>
+    <div class="tb sys gear" title="Move and resize the buttons">⚙</div>`;
   document.body.appendChild(root);
 
   const dpad = root.querySelector('.dpad');
@@ -97,10 +99,24 @@
   window.addEventListener('blur', () => { pointers.clear(); update(); });
   root.addEventListener('contextmenu', e => e.preventDefault());
 
+  // ⚙ opens the layout editor: drag, resize and fade the buttons. Saved on this device.
+  const q = sel => root.querySelector(sel);
+  const editor = window.PadLayout && window.PadLayout({
+    storageKey: 'derpwars-touch-layout',
+    fadeEl: root,
+    items: [
+      { key: 'dpad', el: dpad, label: 'D-pad' }, { key: 'x', el: q('.x'), label: 'X' }, { key: 'a', el: q('.a'), label: 'A' },
+      { key: 'b', el: q('.b'), label: 'B' }, { key: 'back', el: q('.back'), label: 'BACK' }, { key: 'start', el: q('.start'), label: 'PAUSE' },
+    ],
+    onOpen: () => { pointers.clear(); update(); for (const a in tapped) delete tapped[a]; },
+  });
+  if (editor) q('.gear').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); editor.open(); });
+
   window.touchPad = {
     enabled: true,
     // Held + quickly tapped actions since the last call; null when nothing is touched.
     read() {
+      if (editor && editor.isEditing()) return null;
       const out = { ...held };
       for (const a in tapped) { out[a] = true; delete tapped[a]; }
       return Object.keys(out).length ? out : null;
