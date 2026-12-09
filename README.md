@@ -31,7 +31,7 @@ Press **P** for fullscreen. Browsers only allow music after the first key press 
 
 ## Modes
 
-The game opens on an arcade-style title screen ("PRESS ANY BUTTON TO BRAWL!", the white text fades in and out). Any button, key or a tap on the screen goes to the menu; B / back on the first menu returns to the title.
+The game opens on an arcade-style title screen ("PRESS ANY BUTTON TO BRAWL!", the white text fades in and out). Any button, key or a tap on the screen plays the 30-second opening movie (once per launch; any button skips it), then goes to the menu; B / back on the first menu returns to the title. On the TV the title screen already shows the 1P and 2P phone QR codes (top left), so the phones can be connected before anything else; in the app the title stays clean.
 
 On the menu, first pick the mini game (Derp Fight or Derp Kart), then its mode (up / down to choose, A or attack to confirm, B to go back).
 
@@ -123,6 +123,6 @@ Best of 3 rounds, 60 seconds per round.
 
 - `index.html`, `js/game.js`: the game and the fight. `js/race.js`: the kart race. `js/online.js`: online VS (connection, lobby, rollback). `js/touch.js`: on-screen touch controls. `js/vendor/`: PeerJS and the QR code library, kept locally so the game loads offline.
 - `package.json`, `capacitor.config.json`, `tools/build-www.js`, `tools/android-setup.sh`, `tools/android/`: the Android app wrapper.
-- `assets/bg/`: title screen (`title.jpg`), select screen and arena backgrounds. `assets/audio/`: select-screen music.
+- `assets/bg/`: title screen (`title.jpg`), select screen and arena backgrounds. `assets/audio/`: select-screen music. `assets/video/opening.mp4`: the opening movie (720p).
 - `assets/src/`: the original sprite sheets and character art.
 - `assets/sprites/`: transparent frame atlases, portraits and projectiles made from `assets/src` by `tools/slicer.html` (run it with the dev server and press "Slice and save" after you replace a sprite sheet). The kart sheets (`assets/src/kart_*.webp`) are cut by `tools/kart_slicer.html` into `assets/sprites/kart_*.png` and `karts.js`.

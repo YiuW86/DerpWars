@@ -255,20 +255,20 @@ function makeQrCodes(room) {
 }
 const phoneConnected = p => !!phone[p].conn && performance.now() - phone[p].last < 3000;
 
-// QR panel (or "connected" badge) for one player, centred at x, top at y.
-function drawPhonePanel(p, x, y) {
+// QR panel (or "connected" badge) for one player, centred at x, top at y. size = width of the QR code.
+function drawPhonePanel(p, x, y, size = 190) {
   // On a phone (the app or a phone browser) player 1 already has on-screen controls: no 1P code.
   if (p === 0 && window.touchPad && window.touchPad.enabled) return;
-  const size = 190;
+  const k = size / 190;
   if (phoneConnected(p)) {
-    ctx.fillStyle = 'rgba(20,10,40,0.8)'; roundRect(x - 110, y, 220, 90, 18); ctx.fill();
-    text('PHONE', x, y + 28, 30, P_COLORS[p]); text('CONNECTED', x, y + 64, 26, '#7dff6a');
+    ctx.fillStyle = 'rgba(20,10,40,0.8)'; roundRect(x - 110 * k, y, 220 * k, 90 * k, 18 * k); ctx.fill();
+    text('PHONE', x, y + 28 * k, 30 * k, P_COLORS[p]); text('CONNECTED', x, y + 64 * k, 26 * k, '#7dff6a');
     return;
   }
   if (!qrCanvas[p]) return;
-  ctx.fillStyle = 'rgba(20,10,40,0.85)'; roundRect(x - size / 2 - 12, y - 12, size + 24, size + 92, 18); ctx.fill();
+  ctx.fillStyle = 'rgba(20,10,40,0.85)'; roundRect(x - size / 2 - 12 * k, y - 12 * k, size + 24 * k, size + 92 * k, 18 * k); ctx.fill();
   ctx.imageSmoothingEnabled = false; ctx.drawImage(qrCanvas[p], x - size / 2, y, size, size); ctx.imageSmoothingEnabled = true;
-  text('SCAN TO PLAY', x, y + size + 24, 24, '#fff'); text((p + 1) + 'P PHONE', x, y + size + 56, 26, P_COLORS[p]);
+  text('SCAN TO PLAY', x, y + size + 24 * k, 24 * k, '#fff'); text((p + 1) + 'P PHONE', x, y + size + 56 * k, 26 * k, P_COLORS[p]);
 }
 
 const input = [0, 1].map(() => ({ cur: {}, prev: {}, cpu: null }));
@@ -581,7 +581,7 @@ const TitleScene = {
   update(dt) {
     this.t += dt;
     const tapped = screenTaps !== this.taps; this.taps = screenTaps;
-    if (this.t > 0.4 && (tapped || ACTIONS.some(a => anyPressed(a)))) { sfx('lock'); game.game = null; go(MenuScene); }
+    if (this.t > 0.4 && (tapped || ACTIONS.some(a => anyPressed(a)))) { sfx('lock'); game.game = null; go(openingSeen ? MenuScene : OpeningScene); }
   },
   draw() {
     drawCover(IMG.title);
@@ -595,6 +595,13 @@ const TitleScene = {
     const small = pulse(1.6, 0.35, 1);
     text('VER. 1.0.42 (BETA-ISH)', 26, 36, 24, white(small), 'left', dark(small * 0.8), 5);
     text('INSERT COIN OR SNACK', W - 26, 36, 24, white(small), 'right', dark(small * 0.8), 5);
+    // On the TV the phones are the controllers, so their QR codes are needed right away (top left, under the version).
+    // On a phone (the app) player 1 has on-screen buttons and the title stays clean.
+    if (!(window.touchPad && window.touchPad.enabled)) {
+      fontWeight = '';
+      drawPhonePanel(0, 100, 84, 130); drawPhonePanel(1, 274, 84, 130);
+      fontWeight = 'bold ';
+    }
     const big = pulse(3.2, 0.12);
     text('→  PRESS ANY BUTTON TO BRAWL!', W / 2 - 34, 972, 50, white(big), 'center', dark(big * 0.9), 10);
     drawPadIcon(W / 2 + 452, 970, 46, big);
@@ -604,6 +611,46 @@ const TitleScene = {
     fontWeight = '';
   },
 };
+// --- Opening movie ---------------------------------------------------------
+// Plays once per launch, after the title screen. Any button (or a tap) skips it.
+const OPENING = document.createElement('video');
+OPENING.src = 'assets/video/opening.mp4'; OPENING.preload = 'auto';
+OPENING.playsInline = true; OPENING.setAttribute('playsinline', '');
+let openingSeen = false;
+const OpeningScene = {
+  enter() {
+    this.t = 0; this.taps = screenTaps; this.done = false;
+    wantMusic = false; music.pause();
+    const v = OPENING;
+    v.onended = v.onerror = () => { this.done = true; };
+    try { v.currentTime = 0; } catch (e) {}
+    v.muted = false; v.volume = 1;
+    // Browsers may refuse sound before the page was clicked (e.g. a TV driven only by phones): then play it muted.
+    v.play().catch(() => { v.muted = true; v.play().catch(() => { this.done = true; }); });
+  },
+  leave() { OPENING.pause(); OPENING.onended = OPENING.onerror = null; openingSeen = true; },
+  update(dt) {
+    this.t += dt;
+    const tapped = screenTaps !== this.taps; this.taps = screenTaps;
+    if (this.t > 5 && OPENING.currentTime === 0) this.done = true; // never started (still loading or blocked)
+    if (this.done || (this.t > 0.6 && (tapped || ACTIONS.some(a => anyPressed(a))))) { sfx('lock'); go(MenuScene); }
+  },
+  draw() {
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+    const v = OPENING;
+    if (v.readyState >= 2 && v.videoWidth) {
+      const s = Math.max(W / v.videoWidth, H / v.videoHeight), w = v.videoWidth * s, h = v.videoHeight * s;
+      ctx.drawImage(v, (W - w) / 2, (H - h) / 2, w, h);
+    }
+    // Skip hint, bottom right (it also covers the corner mark of the video).
+    const a = 0.8 + 0.2 * Math.sin(this.t * 3);
+    ctx.fillStyle = 'rgba(20,10,40,0.85)'; roundRect(W - 410, H - 92, 386, 64, 32); ctx.fill();
+    fontWeight = 'bold ';
+    text('SKIP: ANY BUTTON  ▶▶', W - 217, H - 60, 28, `rgba(255,255,255,${a})`, 'center', 'rgba(20,10,40,0)', 1);
+    fontWeight = '';
+  },
+};
+
 // A small white gamepad icon (drawn, so it looks the same on every device).
 function drawPadIcon(x, y, w, alpha) {
   const h = w * 0.62;
