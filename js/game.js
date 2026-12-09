@@ -88,10 +88,25 @@ function playMusic(name, volume) {
   if (anyInputSeen && music.paused) music.play().catch(() => {});
 }
 
+// Seeded random numbers for everything the fight rules use (mulberry32). Online, both phones start with the
+// same seed, so they compute exactly the same fight. Pure visuals (screen shake, rocket flame) still use Math.random.
+const rng = {
+  s: 1,
+  next() {
+    this.s = (this.s + 0x6D2B79F5) | 0;
+    let t = this.s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  },
+};
+const rand = () => rng.next();
+
 // Short synthesized sound effects (no files needed).
 let actx = null;
+let sfxMuted = false; // set while online play replays frames after a correction, so sounds don't repeat
 function sfx(kind) {
-  if (!actx) return;
+  if (!actx || sfxMuted) return;
   const t = actx.currentTime;
   if (kind === 'block') {
     // A low, muffled thud, like a punch landing on a guard: a deep falling tone plus a short dull noise burst.
@@ -482,7 +497,10 @@ const MODES = [
   { id: 'practice', name: 'PRACTICE', desc: 'Try your moves on a dummy. No timer, no KO.' },
   { id: 'cpu', name: 'VS PC', desc: 'One player against the computer. Best of 3.' },
   { id: 'pvp', name: 'PLAYER VS PLAYER', desc: 'Two players on one screen. Best of 3.' },
+  { id: 'online', name: 'ONLINE VS', desc: 'Two phones, each with its own screen. Needs internet.' },
 ];
+// Which side this phone plays online (0 = host / left, 1 = guest / right). Set by js/online.js.
+const onlineMe = () => (window.Net ? Net.me : 0);
 const CPU_NAME = () => (game.mode === 'practice' ? 'DUMMY' : 'CPU');
 // The mini games. Each has its own list of modes; the kart game lives in js/race.js.
 const GAMES = [
@@ -511,7 +529,7 @@ const MenuScene = {
     if (anyPressed('confirm') && this.t > 0.25 && awake) {
       sfx('lock');
       if (this.level === 0) { game.game = items[this.sel].id; this.level = 1; this.t = 0; this.pickSel(); }
-      else if (game.game === 'fight') { game.mode = items[this.sel].id; go(SelectScene); }
+      else if (game.game === 'fight') { game.mode = items[this.sel].id; go(game.mode === 'online' ? OnlineScene : SelectScene); }
       else { game.raceMode = items[this.sel].id; go(KartSelectScene); }
     } else if (anyPressed('back') && this.level === 1) { sfx('back'); this.level = 0; this.pickSel(); }
     else if (anyPressed('back') && this.level === 0 && this.t > 0.25) { sfx('back'); go(TitleScene); }
@@ -678,10 +696,10 @@ class Fighter {
     this.airJumps = 0; this.hang = AIR_HANG; this.runT = 0; this.runDir = 0;
     this.smash = false; this.spin = 0; this.bounces = 0; this.tumbling = false;
     this.fidget = -1; this.nextFidget = this.randomFidgetWait();
-    this.curFrame = 0; this.prevFrame = -1; this.fade = 0; this.breathT = Math.random() * 6;
-    this.blockFlash = 0;
+    this.curFrame = 0; this.prevFrame = -1; this.fade = 0; this.breathT = rand() * 6;
+    this.blockFlash = 0; this.atkFrame = 0; this.refill = 0;
   }
-  randomFidgetWait() { return FIDGET_EVERY[0] + Math.random() * (FIDGET_EVERY[1] - FIDGET_EVERY[0]); }
+  randomFidgetWait() { return FIDGET_EVERY[0] + rand() * (FIDGET_EVERY[1] - FIDGET_EVERY[0]); }
   get smashReady() { return this.runT >= SMASH_RUN && this.grounded; }
   get grounded() { return this.y >= GROUND - 0.5; }
   box() { return { x: this.x - BODY_H * 0.22, y: this.y - BODY_H * 0.85, w: BODY_H * 0.44, h: BODY_H * 0.85 }; }
@@ -714,7 +732,7 @@ class Fighter {
       const running = dir && this.runT >= RUN_DELAY;
       this.vx = dir * sp * (running ? RUN_SPEED : 1);
       if (running) this.animT += dt; // legs move twice as fast
-      if (this.smashReady && Math.random() < dt * 30) fight.fx.push({ x: this.x - dir * 60, y: GROUND - 10, vx: -dir * 200, vy: -150 - Math.random() * 150, t: 0, life: 0.3, color: '#e8dcc0', r: 8 + Math.random() * 8 });
+      if (this.smashReady && rand() < dt * 30) fight.fx.push({ x: this.x - dir * 60, y: GROUND - 10, vx: -dir * 200, vy: -150 - rand() * 150, t: 0, life: 0.3, color: '#e8dcc0', r: 8 + rand() * 8 });
       if (this.grounded) {
         const next = dir ? 'walk' : (this.state === 'land' ? 'land' : 'idle');
         if (next !== this.state) this.set(next);
@@ -923,9 +941,12 @@ function overlap(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y 
 
 const FightScene = {
   enter() {
+    // Online both phones use the seed the host sent; otherwise any seed will do.
+    rng.s = game.mode === 'online' ? game.seed | 0 : (Math.random() * 2147483647) | 0;
+    this.exit = false;
     this.f = [new Fighter(game.picks[0], 0, 520), new Fighter(game.picks[1], 1, W - 520)];
     // VS PC: the CPU drives player 2. Practice: the dummy gets "nothing pressed", so it stands still.
-    input[1].cpu = game.mode === 'pvp' ? null : Object.fromEntries(ACTIONS.map(a => [a, false]));
+    input[1].cpu = game.mode === 'pvp' || game.mode === 'online' ? null : Object.fromEntries(ACTIONS.map(a => [a, false]));
     this.cpuState = { t: 0, retreat: 0, block: 0 };
     this.round = 1; this.startRound();
     playMusic('battle', 0.6);
@@ -936,10 +957,25 @@ const FightScene = {
     this.proj = []; this.fx = []; this.popups = []; this.shake = 0;
     this.phase = 'intro'; this.pt = 0; this.timer = ROUND_TIME; this.banner = '';
   },
+  // The whole fight as plain data, so online play can rewind (rollback) and compare the two phones.
+  saveState() {
+    return {
+      f: this.f.map(f => { const o = { ...f }; delete o.c; o.firedSet = [...f.firedSet]; return o; }),
+      proj: this.proj.map(p => ({ ...p })), fx: this.fx.map(e => ({ ...e })), popups: this.popups.map(p => ({ ...p })),
+      phase: this.phase, pt: this.pt, timer: this.timer, banner: this.banner, round: this.round,
+      winner: this.winner ? this.winner.p : -1, shake: this.shake, exit: this.exit, rng: rng.s,
+    };
+  },
+  loadState(st) {
+    st.f.forEach((o, i) => { const f = this.f[i]; Object.assign(f, o); f.firedSet = new Set(o.firedSet); f.c = CHAR_BY_ID[o.id]; });
+    this.proj = st.proj.map(p => ({ ...p })); this.fx = st.fx.map(e => ({ ...e })); this.popups = st.popups.map(p => ({ ...p }));
+    this.phase = st.phase; this.pt = st.pt; this.timer = st.timer; this.banner = st.banner; this.round = st.round;
+    this.winner = st.winner >= 0 ? this.f[st.winner] : null; this.shake = st.shake; this.exit = st.exit; rng.s = st.rng;
+  },
   spawn(owner, kind, smash = false) {
     const P = PROJ[kind];
     const x = owner.x + owner.facing * BODY_H * 0.35, y = owner.y - BODY_H * P.y;
-    this.proj.push({ kind, owner, x, y, vx: P.speed * owner.facing * (smash ? 1.3 : 1), vy: 0, t: 0, dist: 0, hitDone: false, returning: false, spin: 0, smash });
+    this.proj.push({ kind, op: owner.p, x, y, vx: P.speed * owner.facing * (smash ? 1.3 : 1), vy: 0, t: 0, dist: 0, hitDone: false, returning: false, spin: 0, smash });
     if (kind === 'shield') owner.shieldOut = true;
     sfx(kind === 'rocket' ? 'boom' : 'shoot');
     if (kind === 'rocket') { owner.vx = -owner.facing * 380; this.burst(x, y, '#ffcc33', 10); }
@@ -992,8 +1028,8 @@ const FightScene = {
   },
   burst(x, y, color, n) {
     for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2, s = 250 + Math.random() * 650;
-      this.fx.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0, life: 0.3 + Math.random() * 0.3, color, r: 6 + Math.random() * 8 });
+      const a = rand() * Math.PI * 2, s = 250 + rand() * 650;
+      this.fx.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0, life: 0.3 + rand() * 0.3, color, r: 6 + rand() * 8 });
     }
   },
   cpu(dt) {
@@ -1007,22 +1043,23 @@ const FightScene = {
     if (cs.retreat > 0) out[away] = true;
     else if (ad > want + 40) out[toward] = true;
     else if (ranged && ad < 300) { cs.retreat = 0.6; }
-    if (ad < reach && Math.abs(op.y - me.y) < 160 && Math.random() < dt * (ranged ? 2 : 6)) out.attack = true;
-    const danger = this.proj.some(pr => pr.owner === op && Math.abs(pr.x - me.x) < 360 && Math.sign(me.x - pr.x) === Math.sign(pr.vx));
-    if ((danger && Math.random() < dt * 6) || Math.random() < dt * 0.25) out.jump = true;
+    if (ad < reach && Math.abs(op.y - me.y) < 160 && rand() < dt * (ranged ? 2 : 6)) out.attack = true;
+    const danger = this.proj.some(pr => pr.op === op.p && Math.abs(pr.x - me.x) < 360 && Math.sign(me.x - pr.x) === Math.sign(pr.vx));
+    if ((danger && rand() < dt * 6) || rand() < dt * 0.25) out.jump = true;
     // Sometimes raise a guard when the player attacks up close or a shot is coming.
-    if (cs.block <= 0 && me.grounded && ((op.state === 'attack' && ad < 420) || danger) && Math.random() < dt * 3) cs.block = 0.35 + Math.random() * 0.4;
+    if (cs.block <= 0 && me.grounded && ((op.state === 'attack' && ad < 420) || danger) && rand() < dt * 3) cs.block = 0.35 + rand() * 0.4;
     if (cs.block > 0) { cs.block -= dt; return { block: true }; }
     if (op.state === 'ko') return {};
     return out;
   },
   update(dt) {
+    if (game.mode === 'online') this.paused = false; // no pausing online: the other player's game can't wait
     if (this.paused) {
       if (anyPressed('confirm') || anyPressed('start')) this.paused = false;
       else if (anyPressed('back')) { go(SelectScene); }
       return;
     }
-    if (anyPressed('start')) { this.paused = true; return; }
+    if (anyPressed('start') && game.mode !== 'online') { this.paused = true; return; }
     if (game.mode === 'cpu') input[1].cpu = this.phase === 'fight' ? this.cpu(dt) : {};
     this.pt += dt;
     const [a, b] = this.f;
@@ -1048,7 +1085,10 @@ const FightScene = {
       }
     } else if (this.phase === 'over') {
       if (this.pt > 1 && anyPressed('confirm')) { this.f.forEach(f => { f.wins = 0; }); this.round = 1; this.startRound(); }
-      else if (this.pt > 1 && anyPressed('back')) go(SelectScene);
+      else if (this.pt > 1 && anyPressed('back')) {
+        if (game.mode === 'online') this.exit = true; // online play leaves once both phones agree (js/online.js)
+        else go(SelectScene);
+      }
     }
     a.update(dt, this, b); b.update(dt, this, a);
     // Fighters push each other apart.
@@ -1066,15 +1106,15 @@ const FightScene = {
   },
   updateProjectiles(dt) {
     for (const pr of this.proj) {
-      const P = PROJ[pr.kind], target = this.f[1 - pr.owner.p];
+      const P = PROJ[pr.kind], owner = this.f[pr.op], target = this.f[1 - pr.op];
       pr.t += dt; pr.spin += dt * 18;
       if (pr.kind === 'shield') {
         if (!pr.returning && (pr.dist > P.range || pr.x < LEFT - 40 || pr.x > RIGHT + 40)) { pr.returning = true; pr.hitDone = false; }
         if (pr.returning) {
-          const hx = pr.owner.x, hy = pr.owner.y - BODY_H * P.y;
+          const hx = owner.x, hy = owner.y - BODY_H * P.y;
           const dx = hx - pr.x, dy = hy - pr.y, d = Math.hypot(dx, dy) || 1;
           pr.vx = dx / d * P.speed; pr.vy = dy / d * P.speed;
-          if (d < 60) { pr.dead = true; pr.owner.shieldOut = false; continue; }
+          if (d < 60) { pr.dead = true; owner.shieldOut = false; continue; }
         }
       }
       if (pr.kind === 'plane') pr.vy = Math.sin(pr.t * 7) * 120;
@@ -1084,13 +1124,13 @@ const FightScene = {
       if (!pr.hitDone && target.state !== 'ko' && this.phase === 'fight' &&
           pr.x + P.r > tb.x && pr.x - P.r < tb.x + tb.w && pr.y + P.r > tb.y && pr.y - P.r < tb.y + tb.h) {
         pr.hitDone = true;
-        this.hit(pr.owner, target, P.dmg * (pr.smash ? 1.5 : 1), P.kb * Math.sign(pr.vx || 1), pr.x, pr.y, pr.smash);
+        this.hit(owner, target, P.dmg * (pr.smash ? 1.5 : 1), P.kb * Math.sign(pr.vx || 1), pr.x, pr.y, pr.smash);
         pr.smash = false;
         if (pr.kind === 'rocket') { this.burst(pr.x, pr.y, '#ff8a1f', 26); sfx('boom'); }
         if (pr.kind !== 'shield') pr.dead = true;
       }
       if (pr.kind !== 'shield' && (pr.x < -100 || pr.x > W + 100)) pr.dead = true;
-      if (pr.kind === 'shield' && pr.t > 4) { pr.dead = true; pr.owner.shieldOut = false; }
+      if (pr.kind === 'shield' && pr.t > 4) { pr.dead = true; owner.shieldOut = false; }
     }
     this.proj = this.proj.filter(p => !p.dead);
   },
@@ -1140,7 +1180,8 @@ const FightScene = {
       const grad = ctx.createLinearGradient(0, y, 0, y + barH);
       grad.addColorStop(0, f.hp > 30 ? '#7dff6a' : '#ff6a3d'); grad.addColorStop(1, f.hp > 30 ? '#24b84a' : '#c4261a');
       ctx.fillStyle = grad; const hx = i === 0 ? x : x + barW - w; if (w > 0) { roundRect(hx, y, w, barH, 10); ctx.fill(); }
-      const label = (i === 1 && game.mode !== 'pvp' ? CPU_NAME() + ' · ' : (i + 1) + 'P · ') + f.c.name;
+      const who = game.mode === 'online' ? (i === onlineMe() ? 'YOU' : 'RIVAL') : (i === 1 && game.mode !== 'pvp' ? CPU_NAME() : (i + 1) + 'P');
+      const label = who + ' · ' + f.c.name;
       text(label, i === 0 ? x : x + barW, y + barH + 40, 34, P_COLORS[i], i === 0 ? 'left' : 'right');
       for (let k = 0; k < WINS_NEEDED; k++) {
         const cx = i === 0 ? x + barW - 20 - k * 40 : x + 20 + k * 40;
@@ -1182,7 +1223,8 @@ const FightScene = {
     if (this.phase === 'over') {
       ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(0, H / 2 - 180, W, 300);
       const w = this.winner;
-      text((w.p === 1 && game.cpu ? 'CPU' : 'PLAYER ' + (w.p + 1)) + ' WINS!', W / 2, H / 2 - 90, 130, P_COLORS[w.p]);
+      const title = game.mode === 'online' ? (w.p === onlineMe() ? 'YOU WIN!' : 'YOU LOSE!') : (w.p === 1 && game.cpu ? 'CPU' : 'PLAYER ' + (w.p + 1)) + ' WINS!';
+      text(title, W / 2, H / 2 - 90, 130, P_COLORS[w.p]);
       text(w.c.name + ' IS THE DERPIEST!', W / 2, H / 2 + 10, 48, '#fff');
       text('A / ATTACK: REMATCH      B / BACK: CHARACTER SELECT', W / 2, H / 2 + 85, 36, '#ffe066');
     }
@@ -1197,12 +1239,17 @@ const FightScene = {
 // ---------------------------------------------------------------------------
 // Main loop
 // ---------------------------------------------------------------------------
-let last = 0;
+// The game always advances in fixed steps of 1/60 s, whatever the screen's refresh rate, so the same buttons
+// always give the same result (needed for online play, and it keeps jumps identical on fast and slow phones).
+const STEP = 1 / 60;
+let last = 0, acc = 0;
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000 || 0);
+  acc += Math.min(0.1, (now - last) / 1000 || 0);
   last = now;
-  pollInput();
-  scene.update(dt);
+  let n = 0;
+  // A step is taken a hair early (2 ms) so a 60 Hz screen doesn't alternate between 0 and 2 steps per frame.
+  while (acc >= STEP - 0.002 && n < 4) { pollInput(); scene.update(STEP); acc -= STEP; n++; }
+  if (n === 4) acc = 0; // far behind (tab was hidden): don't try to catch up
   ctx.clearRect(0, 0, W, H);
   scene.draw();
   requestAnimationFrame(frame);
@@ -1217,7 +1264,10 @@ async function boot() {
   CHARS.forEach(c => { jobs.push(loadImage(c.id, `assets/sprites/${c.id}.png`)); jobs.push(loadImage(c.id + '_portrait', `assets/sprites/${c.id}_portrait.png`)); });
   await Promise.all(jobs);
   try { startPhoneHost(); } catch (e) { console.warn('phone controllers unavailable', e); phoneNet = 'unavailable'; }
-  go(TitleScene);
+  // A link like ...?join=ABCD (from an online game's QR code) goes straight to joining that game.
+  const joinCode = new URLSearchParams(location.search).get('join');
+  if (joinCode && window.OnlineScene) { game.game = 'fight'; game.mode = 'online'; OnlineScene.autoJoin = joinCode; go(OnlineScene); }
+  else go(TitleScene);
   requestAnimationFrame(frame);
 }
 boot();

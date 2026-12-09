@@ -41,7 +41,23 @@ Derp Fight:
 - **VS PC:** one player against the computer, best of 3. The CPU picks a random fighter after you lock in.
 - **Player vs Player:** two players, best of 3. Player 2 joins by pressing any button or scanning the 2P phone code.
 
+- **Online VS:** two phones (or computers), each showing the fight on its own screen. See "Online VS" below.
+
 Press B / back on the character select screen to return to the menu.
+
+## Online VS
+
+1. Phone 1: Derp Fight → **ONLINE VS** → **HOST A GAME**. It shows a 4-letter code and a QR code.
+2. Phone 2: Derp Fight → **ONLINE VS** → **JOIN A GAME** and type the code (▲ ▼ change a letter, ◀ ▶ move, A joins). Or scan the QR code with the camera: it opens the game in the phone's browser and joins straight away, so the second player doesn't need the app.
+3. Both pick a fighter on their own phone; the host picks the arena. After the match, A = rematch, B = back to fighter select (both phones go together).
+
+- Both phones need internet (Wi-Fi or mobile data) while playing online. They connect through the free PeerJS service; the rest of the game stays offline.
+- Only button presses are sent. Both phones run the same fight frame by frame (fixed 60 steps a second, same random numbers).
+- **Rollback netcode:** your own buttons react straight away (after a 2-frame delay, about 33 ms). The other player's buttons are guessed until they arrive; if a guess was wrong, the fight is rewound a few frames and replayed with the real buttons, so you may now and then see a small jump.
+- Every second the two phones compare a fingerprint of the fight. If they ever differ, the host's version is copied to the guest ("RE-SYNCED" in the corner).
+- The ping (round trip time) shows in the bottom-right corner. Up to about 150 ms feels smooth; on a slower line the game may briefly wait ("WAITING FOR THE OTHER PLAYER…").
+- There's no pause in online play. If the other player leaves or the internet drops, "CONNECTION LOST" shows and you go back to the menu.
+- Testing on one computer: open the game in two browsers. Optional address extras: `?netlag=150&netloss=0.05` simulate a bad line; `?peer=127.0.0.1:9000` uses your own PeerJS server.
 
 ## Moves
 
@@ -105,7 +121,7 @@ Best of 3 rounds, 60 seconds per round.
 
 ## Project layout
 
-- `index.html`, `js/game.js`: the game and the fight. `js/race.js`: the kart race. `js/touch.js`: on-screen touch controls. `js/vendor/`: PeerJS and the QR code library, kept locally so the game loads offline.
+- `index.html`, `js/game.js`: the game and the fight. `js/race.js`: the kart race. `js/online.js`: online VS (connection, lobby, rollback). `js/touch.js`: on-screen touch controls. `js/vendor/`: PeerJS and the QR code library, kept locally so the game loads offline.
 - `package.json`, `capacitor.config.json`, `tools/build-www.js`, `tools/android-setup.sh`, `tools/android/`: the Android app wrapper.
 - `assets/bg/`: title screen (`title.jpg`), select screen and arena backgrounds. `assets/audio/`: select-screen music.
 - `assets/src/`: the original sprite sheets and character art.
