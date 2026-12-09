@@ -33,7 +33,7 @@ Press **P** for fullscreen. Browsers only allow music after the first key press 
 
 The game opens on an arcade-style title screen ("PRESS ANY BUTTON TO BRAWL!", the white text fades in and out). Any button, key or a tap on the screen plays the 30-second opening movie (once per launch; any button skips it), then goes to the menu; B / back on the first menu returns to the title. On the TV the title screen already shows the 1P and 2P phone QR codes (top left), so the phones can be connected before anything else; in the app the title stays clean.
 
-On the menu, first pick the mini game (Derp Fight or Derp Kart), then its mode (up / down to choose, A or attack to confirm, B to go back). The same first menu also has **Derpedia** (the fighters' bios, stats and move lists with live demos) and the **Jukebox** (listen to the songs).
+On the menu, first pick the mini game (Derp Fight or Derp Kart), then its mode (up / down to choose, A or attack to confirm, B to go back). The same first menu also has **Derpedia** (who the fighters are: their stories, likes, dislikes and stats) and the **Jukebox** (listen to the songs).
 
 Derp Fight:
 
@@ -42,11 +42,11 @@ Derp Fight:
 - **Player vs Player:** two players, best of 3. Player 2 joins by pressing any button or scanning the 2P phone code.
 
 - **Online VS:** two phones (or computers), each showing the fight on its own screen. See "Online VS" below.
-- **Move List:** opens Derpedia: every move with its name, what it does, which buttons to press, and a live demo played by the real fighter.
+- **Move List:** every move of every fighter, specials included: its name, what it does, which buttons to press, and a live demo where the fighter does it to a training partner (always a different fighter).
 
 After the fighters, pick the arena (6: Supermarket, Schoolyard, Living Room, Park, Funfair, Space Station) and, on the row under them (▼), the fight music: Derp Wars, Duck's Rocket Punch, The Grandiose Brawler or Random. Changing the song plays a preview. Online, the host's arena and song are used on both phones.
 
-The pause screen (Start / Esc) lists both fighters' moves and their buttons.
+The pause screen (Start / Esc) lists both fighters' moves and their buttons (specials in orange).
 
 Press B / back on the character select screen to return to the menu.
 
@@ -71,6 +71,29 @@ Press B / back on the character select screen to return to the menu.
 - **Double jump:** press jump again in the air.
 - **Air combo:** attack in the air. While attacking you fall very slowly (about 1.4 seconds of hang time per jump), and air attacks recover faster, so you can chain them.
 - **Smash:** run in one direction for a moment (a yellow glow and dust show it's charged), then attack. The hit launches the other player across the stage, where they bounce off the walls, floor and ceiling, losing speed with each bounce. Ranged fighters' shots launch too.
+
+### Special moves
+
+Axe Chicken, Boxing Panda, Rocket Fox, Bazooka Hamster and Sir Raccoon each have four special moves. Shield Frog and Paper Cat don't have theirs yet (their sprite sheets aren't drawn), so **a fight with the frog or the cat in it is played without specials or meters**.
+
+| Input | Move | Notes |
+|---|---|---|
+| ▼ + X | Light alt | A second quick attack, on the ground. |
+| Toward the foe + X | Special 1 | Press it while walking, before the run charges a smash. 3 s cooldown (shared with special 2; "SP 3" under the meter counts down). |
+| ▲ + X | Special 2 | Also works right after a jump. 3 s cooldown. |
+| B + X | Ultimate | Only with a full ULT meter ("ULT READY!"). The meter, under the health bar, fills as you hit (and a bit when you get hit) and is kept between rounds. An ultimate can't be interrupted: hits only do damage. |
+
+On a keyboard S is both ▼ and block, so S + F is the light alt; use G + F for the ultimate. On a gamepad the D-pad ▼ also blocks, so use the B button (or a bumper) + X for the ultimate.
+
+| Fighter | ▼ + X | Toward + X | ▲ + X | B + X (ultimate) |
+|---|---|---|---|---|
+| Axe Chicken | Peck Peck Peck (3 fast pecks) | Egg Lob (arcing egg; a hit slows the foe for 3 s) | Feather Tornado (spinning multi-hit, front and back) | TIMBERRR! (jumps up, axe slam, shockwave on both sides launches) |
+| Boxing Panda | Belly Bump (big knockback) | Panda Roll (rolls through shots, knocks down) | Snack Break (heals 12 HP, can't move or block) | Hundred Paw Punch (punch flurry, then a launching uppercut) |
+| Rocket Fox | Tail Whip (hits in front and behind) | Triple Shot (3 rocks: up, straight, down) | Mouse Pounce (dive that knocks down; stuck in the dirt if it misses) | Rocket Ram (dash across the whole stage, launches) |
+| Bazooka Hamster | Bazooka Bonk (bazooka as a club) | Seed Spitter (rapid tiny seeds) | Recoil Hop (blast at your feet launches you up and back) | Bazooka Ride (rides the bazooka, huge explosion, singes the hamster too) |
+| Sir Raccoon | Ankle Slicer (low, can't be blocked, trips) | Sticky Paws (dashes through and steals 25 ULT meter) | Banana Peel (floor trap, the foe slips) | Excali-bin (golden wave across the stage, launches) |
+
+The CPU uses specials and its ultimate too (more often on harder levels).
 
 ## Derp Kart
 
@@ -135,8 +158,8 @@ Best of 3 rounds, 60 seconds per round.
 
 ## Project layout
 
-- `index.html`, `js/game.js`: the game and the fight. `js/library.js`: Derpedia (bios, move lists, live demos) and the Jukebox. `js/race.js`: the kart race. `js/pad-layout.js`: the on-screen controls editor (shared by the app and the phone controller). `js/online.js`: online VS (connection, lobby, rollback). `js/touch.js`: on-screen touch controls. `js/vendor/`: PeerJS and the QR code library, kept locally so the game loads offline.
+- `index.html`, `js/game.js`: the game and the fight. `js/specials.js`: the special moves, ULT meter and their effects. `js/library.js`: Derpedia (bios), the fight's Move List (live demos) and the Jukebox. `js/race.js`: the kart race. `js/pad-layout.js`: the on-screen controls editor (shared by the app and the phone controller). `js/online.js`: online VS (connection, lobby, rollback). `js/touch.js`: on-screen touch controls. `js/vendor/`: PeerJS and the QR code library, kept locally so the game loads offline.
 - `package.json`, `capacitor.config.json`, `tools/build-www.js`, `tools/android-setup.sh`, `tools/android/`: the Android app wrapper.
 - `assets/bg/`: title screen (`title.jpg`), select screen and arena backgrounds. `assets/audio/`: the songs. `assets/video/opening.mp4`: the opening movie (720p).
 - `assets/src/`: the original sprite sheets and character art.
-- `assets/sprites/`: transparent frame atlases, portraits and projectiles made from `assets/src` by `tools/slicer.html` (run it with the dev server and press "Slice and save" after you replace a sprite sheet). The kart sheets (`assets/src/kart_*.webp`) are cut by `tools/kart_slicer.html` into `assets/sprites/kart_*.png` and `karts.js`.
+- `assets/sprites/`: transparent frame atlases, portraits and projectiles made from `assets/src` by `tools/slicer.html` (run it with the dev server and press "Slice and save" after you replace a sprite sheet). The special-move sheets (`assets/src/<fighter>_moves.webp` and `<fighter>_fx.webp`) are cut by `python3 tools/slice_moves.py` into `assets/sprites/<fighter>_moves.png`, `<fighter>_fx.png` and `moves.js`; when the frog's or cat's sheets are added, run it again and add their moves to `js/specials.js`. The kart sheets (`assets/src/kart_*.webp`) are cut by `tools/kart_slicer.html` into `assets/sprites/kart_*.png` and `karts.js`.

@@ -568,7 +568,7 @@ const MODES = [
   { id: 'cpu', name: 'VS PC', desc: 'One player against the computer. Best of 3.' },
   { id: 'pvp', name: 'PLAYER VS PLAYER', desc: 'Two players on one screen. Best of 3.' },
   { id: 'online', name: 'ONLINE VS', desc: 'Two phones, each with its own screen. Needs internet.' },
-  { id: 'moves', name: 'MOVE LIST', desc: 'Every move, how to do it, and a live demo.' },
+  { id: 'moves', name: 'MOVE LIST', desc: 'Every move and special, how to do it, and a live demo.' },
 ];
 // Which side this phone plays online (0 = host / left, 1 = guest / right). Set by js/online.js.
 const onlineMe = () => (window.Net ? Net.me : 0);
@@ -577,7 +577,7 @@ const CPU_NAME = () => (game.mode === 'practice' ? 'DUMMY' : 'CPU');
 const GAMES = [
   { id: 'fight', name: 'DERP FIGHT', desc: 'Brawl it out with derpy fighters.' },
   { id: 'race', name: 'DERP KART', desc: 'Race karts, grab nitro, win the podium.' },
-  { id: 'library', name: 'DERPEDIA', desc: 'Meet the fighters: bios, stats and every move.' },
+  { id: 'library', name: 'DERPEDIA', desc: 'Meet the fighters: their stories, likes and stats.' },
   { id: 'jukebox', name: 'JUKEBOX', desc: 'Listen to the DerpWars soundtrack.' },
 ];
 const gameModes = id => (id === 'fight' ? MODES : RACE_MODES);
@@ -602,10 +602,10 @@ const MenuScene = {
     if (anyPressed('confirm') && this.t > 0.25 && awake) {
       sfx('lock');
       const id = items[this.sel].id;
-      if (this.level === 0 && id === 'library') { LibraryScene.from = 'top'; this.lastTop = id; go(LibraryScene); }
+      if (this.level === 0 && id === 'library') { this.lastTop = id; go(LibraryScene); }
       else if (this.level === 0 && id === 'jukebox') { this.lastTop = id; go(JukeboxScene); }
       else if (this.level === 0) { game.game = id; this.level = 1; this.t = 0; this.pickSel(); }
-      else if (game.game === 'fight' && id === 'moves') { LibraryScene.from = 'fight'; go(LibraryScene); }
+      else if (game.game === 'fight' && id === 'moves') go(MoveListScene);
       else if (game.game === 'fight') { game.mode = id; go(game.mode === 'online' ? OnlineScene : SelectScene); }
       else { game.raceMode = items[this.sel].id; go(KartSelectScene); }
     } else if (anyPressed('back') && this.level === 1) { sfx('back'); this.level = 0; this.pickSel(); }
@@ -841,6 +841,7 @@ class Fighter {
     this.c = CHAR_BY_ID[id]; this.id = id; this.p = p;
     this.spawnX = x; this.wins = 0;
     this.reset();
+    this.meter = 0; // ULT meter (js/specials.js), kept between rounds
   }
   reset() {
     this.x = this.spawnX; this.y = GROUND; this.vx = 0; this.vy = 0;
@@ -853,12 +854,18 @@ class Fighter {
     this.fidget = -1; this.nextFidget = this.randomFidgetWait();
     this.curFrame = 0; this.prevFrame = -1; this.fade = 0; this.breathT = rand() * 6;
     this.blockFlash = 0; this.atkFrame = 0; this.refill = 0;
+    // Special moves (js/specials.js): current move, its frame and timers, slowdown from an egg.
+    this.spCool = 0; this.slow = 0; this.move = null; this.mf = 0; this.mft = 0; this.mtick = 0; this.mhold = 0; this.mdone = false;
+    this.ghost = false; this.armor = false; this.dodgeProj = false;
   }
   randomFidgetWait() { return FIDGET_EVERY[0] + rand() * (FIDGET_EVERY[1] - FIDGET_EVERY[0]); }
   get smashReady() { return this.runT >= SMASH_RUN && this.grounded; }
   get grounded() { return this.y >= GROUND - 0.5; }
   box() { return { x: this.x - BODY_H * 0.22, y: this.y - BODY_H * 0.85, w: BODY_H * 0.44, h: BODY_H * 0.85 }; }
-  set(state) { this.state = state; this.t = 0; this.animT = 0; }
+  set(state) {
+    this.state = state; this.t = 0; this.animT = 0;
+    if (state !== 'special') { this.move = null; this.ghost = false; this.armor = false; this.dodgeProj = false; }
+  }
 
   update(dt, fight, opp) {
     const p = this.p;
@@ -871,6 +878,9 @@ class Fighter {
 
     if (free && ['idle', 'walk', 'land'].includes(this.state)) this.facing = opp.x > this.x ? 1 : -1;
 
+    // Special moves come first (▼/▲/toward + X, B + X), so they win over block, jump and the normal attack.
+    if (canAct && (free || this.state === 'block' || this.state === 'jumpStart') && this.trySpecial && this.trySpecial(fight, opp)) free = false;
+
     // Block: hold B on the ground. You can't move or attack while blocking.
     if (canAct && free && this.grounded && held(p, 'block')) {
       this.set('block'); this.vx = 0; this.runT = 0; free = false;
@@ -878,7 +888,7 @@ class Fighter {
 
     if (canAct && free) {
       let dir = (held(p, 'right') ? 1 : 0) - (held(p, 'left') ? 1 : 0);
-      const sp = this.c.speed * (this.state === 'air' ? 0.9 : 1);
+      const sp = this.c.speed * (this.state === 'air' ? 0.9 : 1) * (this.slow > 0 ? SLOW_SPEED : 1);
       // Holding one direction: walk, then run (3.5x faster). Running a moment longer charges a smash.
       // A running jump keeps its speed as long as the same direction is held.
       if (dir && dir === this.runDir) { if (this.grounded) this.runT += dt; }
@@ -915,6 +925,7 @@ class Fighter {
       case 'attack':
         if (this.smash) this.vx *= Math.pow(0.08, dt);
         this.updateAttack(dt, fight, opp); break;
+      case 'special': updateSpecial(this, dt, fight, opp); break;
       case 'block':
         this.vx *= Math.pow(0.003, dt); // slide back a little after a blocked hit
         this.facing = opp.x > this.x ? 1 : -1;
@@ -1040,6 +1051,7 @@ class Fighter {
       case 'jumpStart': return 21;
       case 'air': return 22;
       case 'land': return 23;
+      case 'special': return 100; // drawn from the moves sheet
     }
     return 0;
   }
@@ -1062,6 +1074,8 @@ class Fighter {
       ctx.save(); ctx.translate(this.x, cy); ctx.rotate(this.spin); ctx.translate(-this.x, -cy);
       drawFrame(this.id, this.frameIndex(), this.x, y, BODY_H, this.facing, this.flash);
       ctx.restore();
+    } else if (this.state === 'special') {
+      drawSpecial(this);
     } else {
       const fi = this.curFrame;
       let squash = fi === 0 && this.state === 'idle' ? IDLE_BREATH * Math.sin(this.breathT * IDLE_BREATH_SPEED) : 0;
@@ -1100,6 +1114,8 @@ const FightScene = {
     rng.s = game.mode === 'online' ? game.seed | 0 : (Math.random() * 2147483647) | 0;
     this.exit = false;
     this.f = [new Fighter(game.picks[0], 0, 520), new Fighter(game.picks[1], 1, W - 520)];
+    // Special moves only when both fighters have them (frog and cat don't have their sheets yet).
+    this.specialsOn = typeof hasSpecials === 'function' && game.picks.every(hasSpecials);
     // VS PC: the CPU drives player 2. Practice: the dummy gets "nothing pressed", so it stands still.
     input[1].cpu = game.mode === 'pvp' || game.mode === 'online' ? null : Object.fromEntries(ACTIONS.map(a => [a, false]));
     this.cpuState = { t: 0, retreat: 0, block: 0, nap: 0 };
@@ -1109,7 +1125,7 @@ const FightScene = {
   },
   startRound() {
     this.f.forEach(f => f.reset());
-    this.proj = []; this.fx = []; this.popups = []; this.shake = 0;
+    this.proj = []; this.fx = []; this.popups = []; this.shake = 0; this.anims = []; this.traps = [];
     this.phase = 'intro'; this.pt = 0; this.timer = ROUND_TIME; this.banner = '';
   },
   // The whole fight as plain data, so online play can rewind (rollback) and compare the two phones.
@@ -1117,6 +1133,7 @@ const FightScene = {
     return {
       f: this.f.map(f => { const o = { ...f }; delete o.c; o.firedSet = [...f.firedSet]; return o; }),
       proj: this.proj.map(p => ({ ...p })), fx: this.fx.map(e => ({ ...e })), popups: this.popups.map(p => ({ ...p })),
+      anims: this.anims.map(a => ({ ...a })), traps: this.traps.map(t => ({ ...t })),
       phase: this.phase, pt: this.pt, timer: this.timer, banner: this.banner, round: this.round,
       winner: this.winner ? this.winner.p : -1, shake: this.shake, exit: this.exit, rng: rng.s,
     };
@@ -1124,22 +1141,27 @@ const FightScene = {
   loadState(st) {
     st.f.forEach((o, i) => { const f = this.f[i]; Object.assign(f, o); f.firedSet = new Set(o.firedSet); f.c = CHAR_BY_ID[o.id]; });
     this.proj = st.proj.map(p => ({ ...p })); this.fx = st.fx.map(e => ({ ...e })); this.popups = st.popups.map(p => ({ ...p }));
+    this.anims = st.anims.map(a => ({ ...a })); this.traps = st.traps.map(t => ({ ...t }));
     this.phase = st.phase; this.pt = st.pt; this.timer = st.timer; this.banner = st.banner; this.round = st.round;
     this.winner = st.winner >= 0 ? this.f[st.winner] : null; this.shake = st.shake; this.exit = st.exit; rng.s = st.rng;
   },
-  spawn(owner, kind, smash = false) {
+  // o: vy (start falling/rising speed) and dmg (other damage than PROJ's), for special moves.
+  spawn(owner, kind, smash = false, o = {}) {
     const P = PROJ[kind];
     const x = owner.x + owner.facing * BODY_H * 0.35, y = owner.y - BODY_H * P.y;
-    this.proj.push({ kind, op: owner.p, x, y, vx: P.speed * owner.facing * (smash ? 1.3 : 1), vy: 0, t: 0, dist: 0, hitDone: false, returning: false, spin: 0, smash });
+    this.proj.push({ kind, op: owner.p, x, y, vx: P.speed * owner.facing * (smash && !P.smash ? 1.3 : 1), vy: o.vy || 0, t: 0, dist: 0, hitDone: false, returning: false, spin: 0, smash: smash || !!P.smash, dmg: o.dmg || 0 });
     if (kind === 'shield') owner.shieldOut = true;
-    sfx(kind === 'rocket' ? 'boom' : 'shoot');
+    sfx(P.sound || (kind === 'rocket' ? 'boom' : 'shoot'));
     if (kind === 'rocket') { owner.vx = -owner.facing * 380; this.burst(x, y, '#ffcc33', 10); }
   },
-  hit(att, def, dmg, kb, x, y, smash = false) {
+  // o: extra effects of special moves: unblock (goes through a guard), trip (knocks down), slow (seconds of slowdown).
+  hit(att, def, dmg, kb, x, y, smash = false, o = {}) {
     if (def.state === 'ko') return;
+    const meter = this.specialsOn && att !== def;
     // Blocked: the hit comes from the side the defender is facing.
-    if (def.state === 'block' && (Math.sign(kb) || -def.facing) === -def.facing) {
+    if (def.state === 'block' && !o.unblock && (Math.sign(kb) || -def.facing) === -def.facing) {
       if (!smash) {
+        if (meter) def.meter = Math.min(METER_MAX, def.meter + 2);
         def.vx = Math.sign(kb) * Math.min(320, Math.abs(kb) * 0.4);
         def.blockFlash = 1;
         this.burst(def.x + def.facing * BODY_H * 0.35, def.y - BODY_H * 0.5, '#d8f0ff', 6);
@@ -1151,6 +1173,15 @@ const FightScene = {
       this.popups.push({ text: 'GUARD BREAK!', x: def.x, y: def.y - BODY_H - 40, t: 0 });
     }
     def.hp = Math.max(0, Math.round(def.hp - dmg));
+    if (meter) { att.meter = Math.min(METER_MAX, att.meter + dmg * METER_DEAL); def.meter = Math.min(METER_MAX, def.meter + dmg * METER_TAKE); }
+    if (o.slow) { def.slow = o.slow; this.popups.push({ text: 'SLOWED!', x: def.x, y: def.y - BODY_H - 30, t: 0, size: 60, color: '#ffd23f' }); }
+    if (def.armor && def.state === 'special') {
+      // An ultimate doesn't stop for hits: it only takes the damage.
+      def.flash = 1; this.burst(x, y, '#fff3a0', 10); sfx('hit');
+      if (game.mode === 'practice') { def.refill = 1.5; return; }
+      if (def.hp <= 0) this.ko(att, def, smash);
+      return;
+    }
     const prevVx = def.vx;
     def.flash = 1; def.y -= 1;
     def.facing = kb > 0 ? -1 : 1;
@@ -1163,6 +1194,11 @@ const FightScene = {
       this.burst(x, y, '#ff8a1f', 30); this.burst(x, y, '#ffffff', 14);
       this.shake = 30; this.popups.push({ text: 'SMASH!', x, y: y - 80, t: 0 });
       sfx('boom');
+    } else if (o.trip) {
+      // Knocked off the feet: a short tumble on the floor.
+      def.vx = Math.sign(kb) * 300; def.vy = -900; def.spin = 0.01; def.tumbling = true; def.bounces = 0;
+      def.set('launched');
+      this.burst(x, y, '#fff3a0', 14); this.shake = Math.max(this.shake, 12); sfx('hit');
     } else {
       def.vx = kb; def.vy = -380;
       if (def.state !== 'launched') def.set('hurt'); // a hit mid-flight keeps the tumble going
@@ -1210,7 +1246,7 @@ const FightScene = {
     if (D.block && cs.block <= 0 && me.grounded && ((op.state === 'attack' && ad < 420) || danger) && rand() < dt * D.block) cs.block = 0.35 + rand() * 0.4;
     if (cs.block > 0) { cs.block -= dt; return { block: true }; }
     if (op.state === 'ko') return {};
-    return out;
+    return cpuSpecial(this, me, op, D, dt, ad) || out;
   },
   update(dt) {
     if (game.mode === 'online') this.paused = false; // no pausing online: the other player's game can't wait
@@ -1253,11 +1289,12 @@ const FightScene = {
     a.update(dt, this, b); b.update(dt, this, a);
     // Fighters push each other apart.
     const gap = a.x - b.x, minGap = BODY_H * 0.38;
-    if (Math.abs(gap) < minGap && Math.abs(a.y - b.y) < BODY_H * 0.6 && ![a.state, b.state].some(s => s === 'ko' || s === 'launched')) {
+    if (Math.abs(gap) < minGap && Math.abs(a.y - b.y) < BODY_H * 0.6 && !a.ghost && !b.ghost && ![a.state, b.state].some(s => s === 'ko' || s === 'launched')) {
       const push = (minGap - Math.abs(gap)) / 2 * (gap >= 0 ? 1 : -1);
       a.x = Math.max(LEFT, Math.min(RIGHT, a.x + push)); b.x = Math.max(LEFT, Math.min(RIGHT, b.x - push));
     }
     this.updateProjectiles(dt);
+    this.updateExtras(dt);
     for (const e of this.fx) { e.t += dt; e.x += e.vx * dt; e.y += e.vy * dt; e.vy += 1400 * dt; }
     this.fx = this.fx.filter(e => e.t < e.life);
     for (const pu of this.popups) { pu.t += dt; pu.y -= 120 * dt; }
@@ -1278,19 +1315,23 @@ const FightScene = {
         }
       }
       if (pr.kind === 'plane') pr.vy = Math.sin(pr.t * 7) * 120;
+      if (P.grav) pr.vy += P.grav * dt;
       pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.dist += Math.abs(pr.vx * dt);
+      if (pr.vy > 0 && pr.y >= GROUND - 12) { this.landProjectile(pr); continue; } // falling shots land on the floor
       if (pr.kind === 'rocket' && pr.t % 0.03 < dt) this.fx.push({ x: pr.x - Math.sign(pr.vx) * 30, y: pr.y, vx: -pr.vx * 0.1, vy: -40, t: 0, life: 0.35, color: '#bbbbbb', r: 10 });
       const tb = target.box();
-      if (!pr.hitDone && target.state !== 'ko' && this.phase === 'fight' &&
+      if (!pr.hitDone && !P.harmless && !target.dodgeProj && target.state !== 'ko' && this.phase === 'fight' &&
           pr.x + P.r > tb.x && pr.x - P.r < tb.x + tb.w && pr.y + P.r > tb.y && pr.y - P.r < tb.y + tb.h) {
         pr.hitDone = true;
         // The push goes away from the projectile. (For the returning boomerang shield this means a guard that
         // blocked it going out also blocks it coming back, since it is still in front.)
         const dir = pr.kind === 'shield' ? Math.sign(target.x - pr.x) || Math.sign(pr.vx) || 1 : Math.sign(pr.vx || 1);
-        this.hit(owner, target, P.dmg * (pr.smash ? 1.5 : 1), P.kb * dir, pr.x, pr.y, pr.smash);
-        pr.smash = false;
+        const dmg = pr.dmg || P.dmg;
+        this.hit(owner, target, P.smash ? dmg : dmg * (pr.smash ? 1.5 : 1), P.kb * dir, pr.x, pr.y, pr.smash, { slow: P.slow });
+        if (!P.smash) pr.smash = false;
         if (pr.kind === 'rocket') { this.burst(pr.x, pr.y, '#ff8a1f', 26); sfx('boom'); }
-        if (pr.kind !== 'shield') pr.dead = true;
+        if (this.projectileHitFx) this.projectileHitFx(pr);
+        if (pr.kind !== 'shield' && !P.pierce) pr.dead = true;
       }
       if (pr.kind !== 'shield' && (pr.x < -100 || pr.x > W + 100)) pr.dead = true;
       if (pr.kind === 'shield' && pr.t > 4) { pr.dead = true; owner.shieldOut = false; }
@@ -1300,7 +1341,8 @@ const FightScene = {
   drawProjectile(pr) {
     ctx.save(); ctx.translate(pr.x, pr.y);
     const dir = Math.sign(pr.vx) || 1;
-    if (pr.kind === 'rock') {
+    if (PROJ[pr.kind].draw) PROJ[pr.kind].draw(pr);
+    else if (pr.kind === 'rock') {
       ctx.fillStyle = '#8a8792'; ctx.strokeStyle = '#3b3842'; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.ellipse(0, 0, 17, 14, pr.spin * 0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#b9b6c2'; ctx.beginPath(); ctx.arc(-5, -5, 5, 0, Math.PI * 2); ctx.fill();
@@ -1346,6 +1388,7 @@ const FightScene = {
       const who = game.mode === 'online' ? (i === onlineMe() ? 'YOU' : 'RIVAL') : (i === 1 && game.mode !== 'pvp' ? CPU_NAME() : (i + 1) + 'P');
       const label = who + ' · ' + f.c.name;
       text(label, i === 0 ? x : x + barW, y + barH + 40, 34, P_COLORS[i], i === 0 ? 'left' : 'right');
+      if (this.specialsOn) this.drawMeter(f, i === 0 ? x : x + barW - 360, y + barH + 76, 360, i === 1);
       for (let k = 0; k < WINS_NEEDED; k++) {
         const cx = i === 0 ? x + barW - 20 - k * 40 : x + 20 + k * 40;
         ctx.fillStyle = k < f.wins ? '#ffe066' : 'rgba(255,255,255,0.25)';
@@ -1364,9 +1407,11 @@ const FightScene = {
     if (this.shake > 0) ctx.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
     drawCover(IMG[MAPS[game.map].id]);
     ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(-50, -50, W + 100, H + 100);
+    this.drawTraps();
     const order = [...this.f].sort((a, b) => (a.state === 'ko') - (b.state === 'ko'));
     order.forEach(f => f.draw());
     this.proj.forEach(pr => this.drawProjectile(pr));
+    this.drawAnims();
     for (const e of this.fx) {
       ctx.globalAlpha = 1 - e.t / e.life; ctx.fillStyle = e.color;
       ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2); ctx.fill();
@@ -1374,7 +1419,8 @@ const FightScene = {
     ctx.globalAlpha = 1;
     for (const pu of this.popups) {
       ctx.globalAlpha = Math.min(1, (0.9 - pu.t) * 4);
-      text(pu.text, Math.max(200, Math.min(W - 200, pu.x)), pu.y, 110 + Math.max(0, 50 - pu.t * 250), '#ff8a1f', 'center', '#3a1260', 14);
+      const size = pu.size || 110;
+      text(pu.text, Math.max(200, Math.min(W - 200, pu.x)), pu.y, size + Math.max(0, size * 0.45 - pu.t * 250), pu.color || '#ff8a1f', 'center', '#3a1260', size * 0.13);
     }
     ctx.globalAlpha = 1;
     ctx.restore();
@@ -1395,16 +1441,17 @@ const FightScene = {
       ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, W, H);
       text('PAUSED', W / 2, 150, 130, '#ffe066');
       text('A / START: RESUME      B / BACK: QUIT TO CHARACTER SELECT', W / 2, 260, 38, '#fff');
-      // Quick move list for both fighters (the full list with demos is in DERPEDIA / MOVE LIST).
+      // Quick move list for both fighters (the full list with live demos is in MOVE LIST). Specials only when they're on.
       if (typeof movesFor === 'function') this.f.forEach((f, i) => {
         const bx = i === 0 ? 80 : W / 2 + 20, bw = W / 2 - 100, by = 340;
         ctx.fillStyle = 'rgba(40,20,80,0.9)'; roundRect(bx, by, bw, 560, 26); ctx.fill();
         ctx.lineWidth = 5; ctx.strokeStyle = P_COLORS[i]; ctx.stroke();
         text(f.c.name, bx + 30, by + 50, 46, P_COLORS[i], 'left');
-        movesFor(f.id).forEach((m, k) => {
-          const y = by + 120 + k * 72;
-          text(m.name, bx + 30, y, 30, '#fff', 'left');
-          drawCombo(m.combo, bx + bw - 30, y, 44, 'right');
+        const list = movesFor(f.id, this.specialsOn), rh = Math.min(72, 470 / list.length);
+        list.forEach((m, k) => {
+          const y = by + 110 + k * rh;
+          text(m.name, bx + 30, y, Math.min(30, rh * 0.62), m.special ? '#ffb020' : '#fff', 'left');
+          drawCombo(m.combo, bx + bw - 30, y, Math.min(44, rh * 0.8), 'right');
         });
       });
     }
@@ -1437,6 +1484,8 @@ async function boot() {
                 loadImage('proj_shield', 'assets/sprites/proj_shield.png')];
   MAPS.forEach(m => jobs.push(loadImage(m.id, `assets/bg/${m.id}.jpg`)));
   CHARS.forEach(c => { jobs.push(loadImage(c.id, `assets/sprites/${c.id}.png`)); jobs.push(loadImage(c.id + '_portrait', `assets/sprites/${c.id}_portrait.png`)); });
+  // Special moves + their effects, for the fighters that have the sheets (js/specials.js).
+  Object.keys((window.MOVES_META || { chars: {} }).chars).forEach(id => { jobs.push(loadImage(id + '_moves', `assets/sprites/${id}_moves.png`)); jobs.push(loadImage(id + '_fx', `assets/sprites/${id}_fx.png`)); });
   await Promise.all(jobs);
   try { startPhoneHost(); } catch (e) { console.warn('phone controllers unavailable', e); phoneNet = 'unavailable'; }
   // A link like ...?join=ABCD (from an online game's QR code) goes straight to joining that game.

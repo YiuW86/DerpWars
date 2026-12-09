@@ -1,4 +1,4 @@
-// DerpWars — Derpedia (character library + move list with live demos) and the Jukebox.
+// DerpWars — Derpedia (who the fighters are), the fight's Move List (every move with a live demo) and the Jukebox.
 // Loaded after game.js and uses its globals (CHARS, Fighter, FightScene, input, text, …).
 'use strict';
 
@@ -12,7 +12,7 @@ const PROFILES = {
     bio: 'Crossed the road once. The road never recovered. Carries a fire axe "for emergencies", and to Axe Chicken everything is an emergency. Has never laid an egg, only beatdowns.',
     style: 'Slow, but every chop lands like a falling tree.',
     likes: 'Corn, chopping, yelling TIMBER', dislikes: 'Drumstick jokes, early mornings (ironic)',
-    attack: { name: 'TIMBERRR!', desc: 'One huge overhead axe chop. Slow to swing, hits hard and pushes the foe far away.' },
+    attack: { name: 'HEAVY CHOP', desc: 'One huge overhead axe chop. Slow to swing, hits hard and pushes the foe far away.' },
     smash: { name: 'RUNNING LUMBERJACK', desc: 'Sprint in and bring the axe down: launches the foe off the walls and breaks any guard.' },
     air: { name: 'HELICOPTER CHOP', desc: 'Chop in mid-air: the chicken flaps and hangs there, so it can chop again and again.' },
   },
@@ -75,7 +75,7 @@ const PROFILES = {
 // The moves every fighter has. combo: what to press (X = attack, A = jump, B = block; ◀▶ = a direction).
 // demo: a script for the live animation. Each step lasts `d` seconds, holds `hold` and presses `press` at its start.
 // Steps with `foe` drive the training partner instead.
-function movesFor(id) {
+function movesFor(id, specials = true) {
   const P = PROFILES[id], c = CHAR_BY_ID[id];
   const shoots = !!c.atk.shoot;
   const hits = c.atk.hits ? Object.values(c.atk.hits) : [];
@@ -94,7 +94,26 @@ function movesFor(id) {
     { name: 'WALK & RUN', kind: 'MOVE', combo: ['HOLD ◀/▶'], desc: 'Hold a direction to walk. Keep holding and you break into a run (3.5× faster). A running jump keeps its speed.', info: `SPEED ${c.speed}`,
       demo: { me: 250, foe: 1700, steps: [{ d: 0.4 }, { d: 1.3, hold: ['right'] }, { d: 0.5 }, { d: 1.3, hold: ['left'] }, { d: 0.6 }] } },
     { name: 'BLOCK', kind: 'DEFENSE', combo: ['HOLD B'], desc: 'Hold B on the ground to raise your guard: blocks hits from the front. A running smash breaks it (GUARD BREAK!).', info: 'NO DAMAGE FROM THE FRONT',
-      demo: { me: 640, foe: shoots ? 1450 : 900, steps: [{ d: 0.3, hold: ['block'] }, { d: 1.8, hold: ['block'], foe: ['attack'] }, { d: 0.4 }] } },
+      demo: { me: 640, foe: 900, foeId: 'panda', steps: [{ d: 0.3, hold: ['block'] }, { d: 1.8, hold: ['block'], foe: ['attack'] }, { d: 0.4 }] } },
+  ].concat(specials ? specialMovesFor(id) : []);
+}
+// The four special moves (only for fighters with the sheets). The demo presses exactly what you would press.
+function specialMovesFor(id) {
+  if (typeof hasSpecials !== 'function' || !hasSpecials(id)) return [];
+  const S = SPECIALS[id];
+  // The partner stands where the move reaches (S[k].demo can move it, make it walk in, or give it meter to steal).
+  const one = (k, kind, combo, info, hold, extra = {}) => {
+    const dm = S[k].demo || {}, me = dm.me || 420;
+    const steps = [{ d: 0.5 }, { d: 0.1, hold, press: ['attack'] }, { d: extra.d || 2.3 }];
+    if (dm.walkIn) steps.splice(2, 1, { d: 0.6 }, { d: 1.8, foeHold: ['left'] });
+    return { name: S[k].name, kind, combo, desc: S[k].desc, info, special: true,
+      demo: { me, foe: Math.min(1820, me + (dm.dist || Math.max(220, S[k].reach))), meter: k === 'ult', foeMeter: dm.foeMeter || 0, steps } };
+  };
+  return [
+    one('light', 'LIGHT ALT', ['▼', 'X'], 'NO COOLDOWN · ▼ + X', ['down']),
+    one('sp1', 'SPECIAL 1', ['▶', 'X'], 'TOWARD THE FOE + X · 3 S COOLDOWN', ['right']),
+    one('sp2', 'SPECIAL 2', ['▲', 'X'], '▲ + X · 3 S COOLDOWN', ['up']),
+    one('ult', 'ULTIMATE', ['B', 'X'], 'NEEDS A FULL ULT METER (FILLS AS YOU HIT AND GET HIT)', ['block'], { d: 2.8 }),
   ];
 }
 
@@ -160,12 +179,21 @@ function drawCombo(combo, x, y, size, align = 'left') {
 // Live move demo: two real fighters in a tiny sandbox, driven by a script.
 // ---------------------------------------------------------------------------
 const Demo = {
+  // The training partner is always another fighter: the next one in the list (or the one the move asks for).
+  partnerFor(id, move) {
+    if (move.demo.foeId && move.demo.foeId !== id) return move.demo.foeId;
+    const i = CHARS.findIndex(c => c.id === id);
+    return CHARS[(i + 1) % CHARS.length].id;
+  },
   start(id, move) {
     this.id = id; this.move = move;
     this.w = Object.create(FightScene); // borrows hit / spawn / burst / projectiles from the real fight
     const w = this.w;
-    w.f = [new Fighter(id, 0, move.demo.me), new Fighter(id, 1, move.demo.foe)];
+    w.f = [new Fighter(id, 0, move.demo.me), new Fighter(this.partnerFor(id, move), 1, move.demo.foe)];
     w.proj = []; w.fx = []; w.popups = []; w.shake = 0; w.phase = 'fight'; w.winner = null;
+    w.anims = []; w.traps = []; w.specialsOn = true;
+    if (move.demo.meter) w.f[0].meter = METER_MAX;
+    w.f[1].meter = move.demo.foeMeter || 0;
     this.keys = [{ cur: {}, prev: {} }, { cur: {}, prev: {} }];
     this.step = -1; this.stepT = 0; this.t = 0;
   },
@@ -184,6 +212,7 @@ const Demo = {
     (s.hold || []).forEach(a => { mine[a] = true; });
     if (this.fresh) { (s.press || []).forEach(a => { mine[a] = true; }); }
     (s.foe || []).forEach(a => { foe[a] = (this.t * 2.2) % 1 < 0.1; }); // the partner attacks again and again
+    (s.foeHold || []).forEach(a => { foe[a] = true; });
     this.fresh = false;
     for (let p = 0; p < 2; p++) { this.keys[p].prev = this.keys[p].cur; this.keys[p].cur = p === 0 ? mine : foe; }
     // Run the fighters with the scripted buttons in place of the real ones.
@@ -193,6 +222,7 @@ const Demo = {
     const w = this.w, [a, b] = w.f;
     a.update(dt, w, b); b.update(dt, w, a);
     w.updateProjectiles(dt);
+    w.updateExtras(dt);
     for (const e of w.fx) { e.t += dt; e.x += e.vx * dt; e.y += e.vy * dt; e.vy += 1400 * dt; }
     w.fx = w.fx.filter(e => e.t < e.life);
     for (const pu of w.popups) { pu.t += dt; pu.y -= 120 * dt; }
@@ -201,98 +231,139 @@ const Demo = {
     sfxMuted = muted;
     for (let p = 0; p < 2; p++) Object.assign(input[p], real[p]);
     // Nobody gets knocked out in a demo.
-    for (const f of w.f) { if (f.hp < 100 && f.state !== 'launched') f.hp = 100; f.shownHp = f.hp; }
+    for (const f of w.f) { if (f.hp < 100 && f.state !== 'launched') f.hp = 100; f.shownHp = f.hp; f.spCool = 0; }
     this.t += dt;
   },
   // Draw the sandbox into a screen rectangle; the camera shows the floor and a bit above the fighters.
   draw(x, y, w, h, bg) {
-    const k = w / W, top = GROUND - h / k + 70;
+    const k = w / W, top = GROUND - h / k + 95;
     ctx.save(); roundRect(x, y, w, h, 20); ctx.clip();
     ctx.translate(x, y); ctx.scale(k, k); ctx.translate(0, -top);
     if (this.w.shake > 0) ctx.translate((Math.random() - 0.5) * this.w.shake, 0);
     drawCover(IMG[bg]);
     ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.fillRect(0, top, W, h / k);
     const wd = this.w;
+    wd.drawTraps();
     wd.f.forEach(f => f.draw());
     wd.proj.forEach(pr => wd.drawProjectile(pr));
+    wd.drawAnims();
     for (const e of wd.fx) { ctx.globalAlpha = 1 - e.t / e.life; ctx.fillStyle = e.color; ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2); ctx.fill(); }
     ctx.globalAlpha = 1;
-    for (const pu of wd.popups) { ctx.globalAlpha = Math.min(1, (0.9 - pu.t) * 4); text(pu.text, Math.max(300, Math.min(W - 300, pu.x)), pu.y, 110, '#ff8a1f', 'center', '#3a1260', 14); }
+    for (const pu of wd.popups) { ctx.globalAlpha = Math.min(1, (0.9 - pu.t) * 4); const sz = pu.size || 110; text(pu.text, Math.max(300, Math.min(W - 300, pu.x)), pu.y, sz, pu.color || '#ff8a1f', 'center', '#3a1260', sz * 0.13); }
+    // Name tags so you can tell who is who.
+    wd.f.forEach((f, i) => text(i === 0 ? f.c.name : 'PARTNER: ' + f.c.name, Math.max(260, Math.min(W - 260, f.x)), GROUND + 62, 34, i === 0 ? '#ffe066' : '#c8b8ff', 'center', '#1a0f2e', 6));
     ctx.globalAlpha = 1;
     ctx.restore();
   },
 };
 
 // ---------------------------------------------------------------------------
-// Derpedia: ◀ ▶ picks a fighter, ▲ ▼ picks a move (the demo plays on the right).
+// Derpedia (main menu): who the fighters are. ◀ ▶ picks a fighter. Story only; the moves are in the fight's MOVE LIST.
 // ---------------------------------------------------------------------------
 const LibraryScene = {
-  from: 'top', // 'top' = main menu, 'fight' = the fight's mode list
-  enter() { this.i = this.i || 0; this.m = 0; this.t = 0; this.load(); playMusic('select', 0.6); input[1].cpu = null; },
-  load() { const id = CHARS[this.i].id; this.moves = movesFor(id); this.m = Math.min(this.m, this.moves.length - 1); Demo.start(id, this.moves[this.m]); this.swap = 0.25; },
+  enter() { this.i = this.i || 0; this.t = 0; this.swap = 0.25; playMusic('select', 0.6); input[1].cpu = null; },
   update(dt) {
     this.t += dt; this.swap = Math.max(0, this.swap - dt);
     const n = CHARS.length;
+    if (anyPressed('left')) { this.i = (this.i + n - 1) % n; sfx('move'); this.swap = 0.25; }
+    else if (anyPressed('right')) { this.i = (this.i + 1) % n; sfx('move'); this.swap = 0.25; }
+    else if (anyPressed('back') && this.t > 0.25) { sfx('back'); game.game = null; go(MenuScene); }
+  },
+  draw() {
+    const c = CHARS[this.i], P = PROFILES[c.id];
+    drawCover(IMG[MAPS[this.i % MAPS.length].id]);
+    ctx.fillStyle = 'rgba(10,5,30,0.78)'; ctx.fillRect(0, 0, W, H);
+    text('DERPEDIA', W / 2, 56, 60, '#ffe066', 'center', '#3a1260', 9);
+    text((this.i + 1) + ' / ' + CHARS.length, W - 50, 56, 32, '#c8b8ff', 'right');
+    // Left: a big portrait on a spotlight, bobbing a little.
+    const a = 1 - this.swap / 0.25, bob = Math.sin(this.t * 2.4) * 8;
+    const g = ctx.createRadialGradient(470, 620, 40, 470, 620, 460);
+    g.addColorStop(0, 'rgba(255,224,102,0.35)'); g.addColorStop(1, 'rgba(255,224,102,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 120, 940, 960);
+    ctx.save(); ctx.globalAlpha = 0.4; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(470, 1000, 260, 34, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    const img = IMG[c.id + '_portrait'];
+    if (img) { const ph = Math.min(820, 640 * img.height / img.width); drawPortrait(c.id, 470, 1000 + bob, ph, 'R', a); }
+    text('◀', 50, H / 2, 70, '#fff'); text('▶', W - 50, H / 2, 70, '#fff');
+    // Right: name, title, story, play style, likes, stats.
+    const x = 960, w = 860;
+    text(c.name, x, 190, 84, P_COLORS[this.i % 2] === '#ff4d4d' ? '#fff' : '#fff', 'left', '#3a1260', 12);
+    text(P.title, x + 4, 262, 36, '#ffe066', 'left');
+    ctx.fillStyle = 'rgba(40,20,80,0.88)'; roundRect(x - 20, 300, w + 40, 330, 26); ctx.fill();
+    text('STORY', x + 6, 340, 26, '#c8b8ff', 'left');
+    wrapText(P.bio, x + 6, 386, w - 20, 31, '#fff', 42, 6);
+    ctx.fillStyle = 'rgba(40,20,80,0.88)'; roundRect(x - 20, 650, w + 40, 150, 26); ctx.fill();
+    text('♥  LIKES', x + 6, 690, 24, '#ffb3c8', 'left'); text(P.likes, x + 6, 728, 27, '#fff', 'left');
+    text('✖  DISLIKES', x + 6, 768, 24, '#c8b8ff', 'left'); text(P.dislikes, x + 230, 768, 27, '#fff', 'left');
+    ctx.fillStyle = 'rgba(40,20,80,0.88)'; roundRect(x - 20, 820, w + 40, 200, 26); ctx.fill();
+    wrapText(P.style, x + 6, 858, w - 20, 26, '#9fe6ff', 34, 2);
+    statsFor(c.id).forEach(([label, v], k) => {
+      const sx = x + 6 + (k % 3) * 290, sy = 940 + Math.floor(k / 3) * 46;
+      text(label, sx, sy, 22, '#fff', 'left');
+      for (let q = 0; q < 5; q++) { ctx.fillStyle = q < v ? '#ffb020' : 'rgba(255,255,255,0.18)'; roundRect(sx + 128 + q * 28, sy - 10, 22, 20, 6); ctx.fill(); }
+    });
+    text('◀ ▶ FIGHTER     B: BACK      (ALL THE MOVES ARE IN DERP FIGHT → MOVE LIST)', W / 2, H - 24, 24, 'rgba(255,255,255,0.75)');
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Move List (in Derp Fight): every move of a fighter, how to do it, and a live demo against another fighter.
+// ◀ ▶ picks a fighter, ▲ ▼ picks a move.
+// ---------------------------------------------------------------------------
+const MoveListScene = {
+  enter() { this.i = this.i || 0; this.m = 0; this.t = 0; this.load(); playMusic('select', 0.6); input[1].cpu = null; },
+  load() { const id = CHARS[this.i].id; this.moves = movesFor(id); this.m = Math.min(this.m, this.moves.length - 1); this.top = 0; Demo.start(id, this.moves[this.m]); },
+  pick(m) { this.m = m; sfx('move'); Demo.start(CHARS[this.i].id, this.moves[m]); },
+  update(dt) {
+    this.t += dt;
+    const n = CHARS.length, k = this.moves.length;
     if (anyPressed('left')) { this.i = (this.i + n - 1) % n; sfx('move'); this.load(); }
     else if (anyPressed('right')) { this.i = (this.i + 1) % n; sfx('move'); this.load(); }
-    else if (anyPressed('up')) { this.m = (this.m + this.moves.length - 1) % this.moves.length; sfx('move'); Demo.start(CHARS[this.i].id, this.moves[this.m]); }
-    else if (anyPressed('down')) { this.m = (this.m + 1) % this.moves.length; sfx('move'); Demo.start(CHARS[this.i].id, this.moves[this.m]); }
-    else if (anyPressed('back') && this.t > 0.25) { sfx('back'); if (this.from === 'top') game.game = null; go(MenuScene); return; }
+    else if (anyPressed('up')) this.pick((this.m + k - 1) % k);
+    else if (anyPressed('down')) this.pick((this.m + 1) % k);
+    else if (anyPressed('back') && this.t > 0.25) { sfx('back'); go(MenuScene); return; }
     Demo.update(dt);
   },
   draw() {
     drawCover(IMG.select);
-    ctx.fillStyle = 'rgba(10,5,30,0.82)'; ctx.fillRect(0, 0, W, H);
-    const c = CHARS[this.i], P = PROFILES[c.id];
-    // Header.
-    text('DERPEDIA', W / 2, 46, 52, '#ffe066', 'center', '#3a1260', 8);
-    text((this.i + 1) + ' / ' + CHARS.length, W - 40, 46, 30, '#c8b8ff', 'right');
-    // Left: name, portrait, stats, bio.
-    const lx = 60;
-    text('◀', 30, 150, 44, '#fff'); text('▶', 860, 150, 44, '#fff');
-    text(c.name, lx + 10, 150, 66, '#fff', 'left', '#3a1260', 10);
-    text(P.title, lx + 12, 210, 30, '#ffe066', 'left');
-    const bob = Math.sin(this.t * 2.4) * 6, a = 1 - this.swap / 0.25;
-    // Fit the portrait in a box left of the stats (some carry wide weapons).
-    const img = IMG[c.id + '_portrait'];
-    if (img) { const ph = Math.min(470, 400 * img.height / img.width); drawPortrait(c.id, 225, 740 + bob, ph, 'R', a); }
-    const sx = 450;
-    text('STATS', sx, 290, 30, '#c8b8ff', 'left');
-    statsFor(c.id).forEach(([label, v], k) => {
-      const y = 340 + k * 58;
-      text(label, sx, y, 24, '#fff', 'left');
-      for (let q = 0; q < 5; q++) {
-        ctx.fillStyle = q < v ? '#ffb020' : 'rgba(255,255,255,0.18)';
-        roundRect(sx + 175 + q * 44, y - 13, 36, 26, 8); ctx.fill();
+    ctx.fillStyle = 'rgba(10,5,30,0.9)'; ctx.fillRect(0, 0, W, H);
+    const c = CHARS[this.i], mv = this.moves[this.m];
+    text('MOVE LIST', W / 2, 46, 50, '#ffe066', 'center', '#3a1260', 8);
+    // Fighter switcher.
+    text('◀', 40, 120, 44, '#fff'); text('▶', 700, 120, 44, '#fff');
+    text(c.name, 370, 120, 52, '#fff', 'center', '#3a1260', 8);
+    // Move rows (scroll if they don't fit).
+    const lx = 30, lw = 700, rowH = 76, ly = 170, vis = 10;
+    if (this.m < this.top) this.top = this.m; if (this.m >= this.top + vis) this.top = this.m - vis + 1;
+    this.moves.slice(this.top, this.top + vis).forEach((m, q) => {
+      const k = this.top + q, y = ly + q * rowH, sel = k === this.m;
+      if (m.special && (k === 0 || !this.moves[k - 1].special)) {
+        ctx.fillStyle = '#ffe066'; ctx.fillRect(lx, y - 5, lw, 3);
       }
+      ctx.fillStyle = sel ? 'rgba(255,138,31,0.95)' : (m.special ? 'rgba(70,30,90,0.9)' : 'rgba(40,20,80,0.88)');
+      roundRect(lx, y, lw, rowH - 10, 18); ctx.fill();
+      text(m.kind, lx + 18, y + 20, 17, sel ? '#fff3c0' : (m.special ? '#ffb020' : '#9a8acc'), 'left');
+      text(m.name, lx + 18, y + 47, sel ? 29 : 26, '#fff', 'left');
+      drawCombo(m.combo, lx + lw - 18, y + 33, 40, 'right');
     });
-    wrapText(P.style, sx, 650, 400, 24, '#9fe6ff', 32, 3);
-    ctx.fillStyle = 'rgba(40,20,80,0.85)'; roundRect(40, 770, 820, 270, 24); ctx.fill();
-    wrapText(P.bio, 66, 808, 770, 25, '#fff', 33, 5);
-    text('♥ ' + P.likes, 66, 985, 22, '#ffb3c8', 'left');
-    text('✖ ' + P.dislikes, 66, 1017, 22, '#c8b8ff', 'left');
-    // Right: live demo + move list.
-    const rx = 900, rw = 980, dh = Math.round(rw * 0.42);
-    Demo.draw(rx, 90, rw, dh, MAPS[this.i % MAPS.length].id);
-    ctx.save(); ctx.lineWidth = 6; ctx.strokeStyle = '#ffe066'; roundRect(rx, 90, rw, dh, 20); ctx.stroke(); ctx.restore();
-    const mv = this.moves[this.m];
-    ctx.fillStyle = 'rgba(20,10,40,0.8)'; roundRect(rx + 16, 104, 300, 44, 22); ctx.fill();
-    text('▶ LIVE DEMO', rx + 166, 127, 24, '#ff8a1f');
-    const ly = 90 + dh + 20, rowH = 56;
-    this.moves.forEach((m, k) => {
-      const y = ly + k * rowH, sel = k === this.m;
-      ctx.fillStyle = sel ? 'rgba(255,138,31,0.95)' : 'rgba(40,20,80,0.85)';
-      roundRect(rx, y, rw, rowH - 8, 16); ctx.fill();
-      text(m.kind, rx + 20, y + 24, 18, sel ? '#fff3c0' : '#9a8acc', 'left');
-      text(m.name, rx + 170, y + 24, sel ? 30 : 27, '#fff', 'left');
-      drawCombo(m.combo, rx + rw - 20, y + 24, 34, 'right');
-    });
-    const dy = ly + this.moves.length * rowH + 4;
-    ctx.fillStyle = 'rgba(40,20,80,0.85)'; roundRect(rx, dy, rw, H - 40 - dy, 20); ctx.fill();
-    wrapText(mv.desc, rx + 22, dy + 30, rw - 44, 24, '#fff', 31, 3);
-    text(mv.info, rx + 22, H - 64, 22, '#ffe066', 'left');
-    // Footer.
-    text('◀ ▶ FIGHTER    ▲ ▼ MOVE    B: BACK      KEYBOARD: X = F / ENTER · A = W / ↑ · B = G / BACKSPACE', W / 2, H - 16, 20, 'rgba(255,255,255,0.7)');
+    if (this.moves.length > vis) text((this.top > 0 ? '▲ ' : '') + 'MORE' + (this.top + vis < this.moves.length ? ' ▼' : ''), lx + lw / 2, ly + vis * rowH + 8, 20, '#c8b8ff');
+    if (!hasSpecials(c.id)) {
+      ctx.fillStyle = 'rgba(70,30,90,0.9)'; roundRect(lx, ly + 6 * rowH, lw, 150, 18); ctx.fill();
+      wrapText('SPECIAL MOVES COMING SOON: this fighter\'s special-move pictures aren\'t drawn yet. Until then, fights with ' + c.name + ' are played without specials.', lx + 20, ly + 6 * rowH + 36, lw - 40, 24, '#ffb3c8', 32, 4);
+    }
+    // Live demo.
+    const rx = 770, rw = 1120, dh = 560, ry = 90;
+    Demo.draw(rx, ry, rw, dh, MAPS[this.i % MAPS.length].id);
+    ctx.save(); ctx.lineWidth = 6; ctx.strokeStyle = mv.special ? '#ffb020' : '#ffe066'; roundRect(rx, ry, rw, dh, 20); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = 'rgba(20,10,40,0.8)'; roundRect(rx + 16, ry + 14, 260, 44, 22); ctx.fill();
+    text('▶ LIVE DEMO', rx + 146, ry + 37, 24, '#ff8a1f');
+    // How to do it + what it does.
+    const dy = ry + dh + 20;
+    ctx.fillStyle = 'rgba(40,20,80,0.9)'; roundRect(rx, dy, rw, H - 60 - dy, 22); ctx.fill();
+    text(mv.name, rx + 26, dy + 44, 44, '#fff', 'left', '#3a1260', 7);
+    drawCombo(mv.combo, rx + rw - 26, dy + 44, 56, 'right');
+    wrapText(mv.desc, rx + 26, dy + 110, rw - 52, 27, '#fff', 36, 5);
+    text(mv.info, rx + 26, H - 90, 22, '#ffe066', 'left');
+    text('◀ ▶ FIGHTER   ▲ ▼ MOVE   B: BACK     X = ATTACK (F / ENTER)  A = JUMP (W / ↑)  B = BLOCK (G / BACKSPACE)  ▼ = S / ↓', W / 2, H - 22, 20, 'rgba(255,255,255,0.75)');
   },
 };
 
