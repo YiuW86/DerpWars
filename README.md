@@ -33,15 +33,20 @@ Press **P** for fullscreen. Browsers only allow music after the first key press 
 
 The game opens on an arcade-style title screen ("PRESS ANY BUTTON TO BRAWL!", the white text fades in and out). Any button, key or a tap on the screen plays the 30-second opening movie (once per launch; any button skips it), then goes to the menu; B / back on the first menu returns to the title. On the TV the title screen already shows the 1P and 2P phone QR codes (top left), so the phones can be connected before anything else; in the app the title stays clean.
 
-On the menu, first pick the mini game (Derp Fight or Derp Kart), then its mode (up / down to choose, A or attack to confirm, B to go back).
+On the menu, first pick the mini game (Derp Fight or Derp Kart), then its mode (up / down to choose, A or attack to confirm, B to go back). The same first menu also has **Derpedia** (the fighters' bios, stats and move lists with live demos) and the **Jukebox** (listen to the songs).
 
 Derp Fight:
 
-- **Practice:** fight a training dummy that stands still. No timer and no KO; its health refills a moment after you stop hitting it.
-- **VS PC:** one player against the computer, best of 3. The CPU picks a random fighter after you lock in.
+- **Practice:** fight a training dummy that stands still. No timer and no KO; its health refills a moment after you stop hitting it. After your fighter you also pick which fighter the dummy is.
+- **VS PC:** one player against the computer, best of 3. Three steps: pick your fighter, pick the CPU's fighter (or RANDOM), then the difficulty: **Easy** (sleepy, never blocks, stands around now and then), **Normal**, **Hard** (blocks, dodges, smashes on the run) or **Derp Lord** (punishes missed attacks). B steps back.
 - **Player vs Player:** two players, best of 3. Player 2 joins by pressing any button or scanning the 2P phone code.
 
 - **Online VS:** two phones (or computers), each showing the fight on its own screen. See "Online VS" below.
+- **Move List:** opens Derpedia: every move with its name, what it does, which buttons to press, and a live demo played by the real fighter.
+
+After the fighters, pick the arena (6: Supermarket, Schoolyard, Living Room, Park, Funfair, Space Station) and, on the row under them (▼), the fight music: Derp Wars, Duck's Rocket Punch, The Grandiose Brawler or Random. Changing the song plays a preview. Online, the host's arena and song are used on both phones.
+
+The pause screen (Start / Esc) lists both fighters' moves and their buttons.
 
 Press B / back on the character select screen to return to the menu.
 
@@ -80,7 +85,10 @@ Press B / back on the character select screen to return to the menu.
 
 ## Music
 
-`assets/audio/select_theme.mp3` plays on the menu and select screens, `assets/audio/battle_theme.mp3` during fights and races.
+- `select_theme.mp3` (The Grandiose Brawler) plays on the menus and select screens.
+- Fights play the song picked on the arena screen: `derp_wars.mp3` (Derp Wars), `battle_theme.mp3` (Duck's Rocket Punch), `select_theme.mp3`, or a random one.
+- Races play `battle_theme.mp3`.
+- **Jukebox** (main menu): ▲ ▼ pick a song, A plays / pauses, ◀ ▶ skip back / forward 10 seconds.
 
 ## Phones as gamepads
 
@@ -92,27 +100,33 @@ The character select screen shows a QR code for each player. Scan it with a phon
 - iPhone Safari can't make web pages full screen. Instead tap Share → "Add to Home Screen" and open the pad from the new icon; it then opens without the browser bar. Android can do the same for an app-like icon.
 - The TV keeps the same room code across reloads (it is saved in the TV's browser), so phones and home-screen icons keep working. If that code is busy, for example because the game is open in two tabs, the TV makes a new one and you scan again.
 - The music still starts with the first button press, from the phone, a key or a gamepad.
-- Tap **⚙** at the top right of the phone controller to move, resize or fade its buttons. Each phone remembers its own layout.
+- Tap **⚙** at the top right of the phone controller to change its buttons (the same options as the app's on-screen controls, see "Android app"). Each phone remembers its own layout.
 
 ## Fighters
 
-| Fighter | Attack |
-|---|---|
-| Axe Chicken | slow, heavy axe chop |
-| Boxing Panda | jab, cross, kick combo |
-| Rocket Fox | fast slingshot rocks |
-| Bazooka Hamster | slow firework rocket with recoil |
-| Sir Raccoon | sword slash and thrust |
-| Shield Frog | boomerang shield that hits going out and coming back |
-| Paper Cat | wobbly paper airplane |
+| Fighter | Attack | Style |
+|---|---|---|
+| Axe Chicken | TIMBERRR!: one heavy axe chop (14) | slow, hits hardest up close, long knockback |
+| Boxing Panda | BAMBOO 1-2-3: three punches (4+4+6) | fastest attacks, shortest reach |
+| Rocket Fox | ROCK-ET LAUNCHER: fast rock (7) | fastest runner, quick weak shots |
+| Bazooka Hamster | CHEEK ROCKET: big rocket (15) with recoil | slowest, slow reload |
+| Sir Raccoon | TRASH SLASH: two slashes (6+8) | all-rounder, good reach |
+| Shield Frog | FRISBEE OF JUSTICE: boomerang shield (7, can hit twice) | best jumper |
+| Paper Cat | HOMEWORK AIRLINES: slow wavy plane (9) | hard to dodge |
 
 Best of 3 rounds, 60 seconds per round.
+
+**Balance:** the close-range fighters (chicken, panda, raccoon) do about 15-18 damage per second when they connect; the shooters do about 9-13, because they can hit from safety. Changes: panda 5+6+8 → 4+4+6 with a longer recovery; raccoon's first slash 8 → 6; chicken a bit faster (walk 380 → 400, quicker swing, 14 damage); fox's reload a bit slower; hamster's rocket 16 → 15 but it reloads faster and walks/jumps a little better; cat a bit slower to reload. A blocked boomerang shield is now also blocked on its way back (it used to hit the blocker from behind).
 
 ## Android app
 
 - The APK holds the whole game (art, music, code), so it plays with no internet. It opens full screen in landscape and keeps the screen on.
 - Phones and tablets show on-screen controls for player 1: D-pad on the left, X (hit / nitro), A (jump / gas) and B (block / brake) on the right, BACK and PAUSE at the top. You can slide your thumb around the D-pad. The same controls appear when the game is opened in a phone browser.
-- Tap **⚙** (next to PAUSE) to move, resize or fade the on-screen buttons: drag a button to move it, tap it and use **Size**, use **Show** for transparency. **Reset** puts everything back. The layout is saved on that phone.
+- Tap **⚙** (next to PAUSE) to change the on-screen controls. The layout is saved on that phone. **Reset** puts everything back.
+  - Drag a button to move it; tap it and use **Size**; **Show** sets transparency.
+  - **Move with:** **D-PAD (4 buttons)** or **STICK (360°)**. With the stick, put your thumb on it and push in any direction (8 directions; the knob follows your thumb).
+  - D-pad: every arrow is its own button, so each can be dragged and sized separately. Dragging the middle of the D-pad moves all four. **Arrow spacing** pushes the arrows apart.
+  - **Up also jumps:** turn off if you jump by accident when pushing up. **Vibrate:** a short buzz on each press.
 - A Bluetooth controller works too.
 - Player 2 can join from another phone with the QR code, but only when both phones have internet; the QR opens the controller page on GitHub Pages, so Pages has to be turned on.
 - Every push to `main` (or `main-yqef2t`) rebuilds the APK with GitHub Actions (`.github/workflows/android.yml`) and replaces the file on the Releases page. A new APK installs over the old one.
@@ -121,8 +135,8 @@ Best of 3 rounds, 60 seconds per round.
 
 ## Project layout
 
-- `index.html`, `js/game.js`: the game and the fight. `js/race.js`: the kart race. `js/online.js`: online VS (connection, lobby, rollback). `js/touch.js`: on-screen touch controls. `js/vendor/`: PeerJS and the QR code library, kept locally so the game loads offline.
+- `index.html`, `js/game.js`: the game and the fight. `js/library.js`: Derpedia (bios, move lists, live demos) and the Jukebox. `js/race.js`: the kart race. `js/pad-layout.js`: the on-screen controls editor (shared by the app and the phone controller). `js/online.js`: online VS (connection, lobby, rollback). `js/touch.js`: on-screen touch controls. `js/vendor/`: PeerJS and the QR code library, kept locally so the game loads offline.
 - `package.json`, `capacitor.config.json`, `tools/build-www.js`, `tools/android-setup.sh`, `tools/android/`: the Android app wrapper.
-- `assets/bg/`: title screen (`title.jpg`), select screen and arena backgrounds. `assets/audio/`: select-screen music. `assets/video/opening.mp4`: the opening movie (720p).
+- `assets/bg/`: title screen (`title.jpg`), select screen and arena backgrounds. `assets/audio/`: the songs. `assets/video/opening.mp4`: the opening movie (720p).
 - `assets/src/`: the original sprite sheets and character art.
 - `assets/sprites/`: transparent frame atlases, portraits and projectiles made from `assets/src` by `tools/slicer.html` (run it with the dev server and press "Slice and save" after you replace a sprite sheet). The kart sheets (`assets/src/kart_*.webp`) are cut by `tools/kart_slicer.html` into `assets/sprites/kart_*.png` and `karts.js`.

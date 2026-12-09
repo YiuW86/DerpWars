@@ -485,21 +485,17 @@ const OnlineSelectScene = Object.assign(Object.create(SelectScene), {
 const OnlineMapScene = Object.assign(Object.create(MapScene), {
   update(dt) {
     this.t += dt; Net.tick(); if (checkLost()) return;
-    if (localPressed('left')) { this.sel = (this.sel + MAPS.length - 1) % MAPS.length; sfx('move'); }
-    if (localPressed('right')) { this.sel = (this.sel + 1) % MAPS.length; sfx('move'); }
-    if (localPressed('confirm') && this.t > 0.25) {
-      sfx('lock');
-      const msg = { t: 'start', picks: game.picks, map: this.sel, seed: (Math.random() * 2147483647) | 0 };
+    const r = this.nav(localPressed);
+    if (r === 'fight') {
+      const msg = { t: 'start', picks: game.picks, map: this.sel, song: game.fightSong, seed: (Math.random() * 2147483647) | 0 };
       Net.send(msg); startOnlineFight(msg);
-    } else if (localPressed('back')) {
-      sfx('back'); go(OnlineSelectScene);
-    }
+    } else if (r === 'back') go(OnlineSelectScene);
   },
   onNet(d) { if (d.t === 'sel') { /* guest changed its mind: back to select */ go(OnlineSelectScene); OnlineSelectScene.onNet(d); } },
 });
 
 function startOnlineFight(d) {
-  game.mode = 'online'; game.picks = d.picks; game.map = d.map; game.seed = d.seed;
+  game.mode = 'online'; game.picks = d.picks; game.map = d.map; game.seed = d.seed; if (d.song) game.fightSong = d.song;
   go(OnlineFightScene);
 }
 

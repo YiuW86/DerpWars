@@ -24,6 +24,14 @@
     border: 4px solid #5b4593; font-size: 30px; color: #fff; box-shadow: 0 6px 0 #120a22; transition: transform .04s; }
   .btn.on { transform: translateY(4px); box-shadow: 0 2px 0 #120a22; filter: brightness(1.5); }
   .dpad .u { grid-area: 1 / 2; } .dpad .l { grid-area: 2 / 1; } .dpad .r { grid-area: 2 / 3; } .dpad .d { grid-area: 3 / 2; }
+  .dpad .mid { grid-area: 2 / 2; border-radius: 50%; }
+  /* 360° stick, shown instead of the D-pad when chosen in the ⚙ editor. */
+  .stick { display: none; position: relative; width: min(46vw, 62vh); aspect-ratio: 1; border-radius: 50%; background: #2a1d4a;
+    border: 4px solid #5b4593; box-shadow: inset 0 0 30px rgba(0,0,0,.4); }
+  .stick .knob { position: absolute; left: 30%; top: 30%; width: 40%; height: 40%; border-radius: 50%; background: #6b52b8;
+    border: 4px solid #a993ff; box-shadow: 0 6px 0 #120a22; pointer-events: none; }
+  body[data-style="stick"] .stick { display: block; }
+  body[data-style="stick"] .dpad { display: none; }
   .middle { display: flex; flex-direction: column; align-items: center; gap: 14px; }
   .small { width: 110px; height: 52px; font-size: 16px; border-radius: 26px; }
   .face { position: relative; width: min(46vw, 62vh); aspect-ratio: 1; }
@@ -47,7 +55,7 @@
   #start .hint { font: bold 15px sans-serif; max-width: 520px; opacity: .95; }
   @media (orientation: portrait) {
     main { flex-direction: column; justify-content: space-around; }
-    .dpad, .face { width: min(70vw, 36vh); }
+    .dpad, .face, .stick { width: min(70vw, 36vh); }
     #rotate { display: block; }
   }
 </style>
@@ -56,11 +64,13 @@
 <header><span class="who" id="who">PLAYER ?</span><span><span class="status" id="status">Connecting…</span><span id="gear" title="Move and resize the buttons">⚙</span></span></header>
 <main>
   <div class="dpad">
+    <div class="mid"></div>
     <div class="btn u" data-a="up,jump">▲</div>
     <div class="btn l" data-a="left">◀</div>
     <div class="btn r" data-a="right">▶</div>
     <div class="btn d" data-a="down">▼</div>
   </div>
+  <div class="stick"><div class="knob"></div></div>
   <div class="middle">
     <div class="btn small" data-a="start">START</div>
     <div class="btn small" data-a="back">BACK</div>
@@ -87,23 +97,40 @@ const statusEl = document.getElementById('status');
 const setStatus = s => { statusEl.textContent = s; };
 
 // ---- Touch handling: every finger presses the button it is on, sliding between buttons works.
-const fingers = new Map(); // pointerId -> button element
+// A finger that starts on the stick (stick mode) steers it until it is lifted.
+const fingers = new Map(); // pointerId -> { el: button element or null, stick: bool, x, y }
 let state = {};
 const taps = {}; // press counter per action, so even a very short tap reaches the TV
+let opt = { style: 'dpad', upJump: true, haptics: true }; // set by the layout editor
+const stickEl = document.querySelector('.stick'), knob = stickEl.querySelector('.knob');
 function recompute() {
   const s = {};
   document.querySelectorAll('.btn').forEach(b => b.classList.remove('on'));
-  for (const el of fingers.values()) {
+  let knobAt = null;
+  for (const f of fingers.values()) {
+    if (f.stick) {
+      const r = stickEl.getBoundingClientRect(), R = r.width / 2, dx = f.x - (r.left + R), dy = f.y - (r.top + R);
+      PadLayout.stickActions(dx, dy, R, opt.upJump).forEach(a => { s[a] = true; });
+      knobAt = [dx, dy, R, r.width];
+      continue;
+    }
+    const el = f.el;
     if (!el) continue;
     el.classList.add('on');
-    el.dataset.a.split(',').forEach(a => { s[a] = true; });
+    el.dataset.a.split(',').forEach(a => { if (a !== 'jump' || opt.upJump || !el.classList.contains('u')) s[a] = true; });
   }
+  if (knobAt) {
+    let [dx, dy, R, w] = knobAt; const d = Math.hypot(dx, dy), max = R * 0.6;
+    if (d > max) { dx *= max / d; dy *= max / d; }
+    const k = stickEl.offsetWidth / w;
+    knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+  } else knob.style.transform = '';
   const changed = JSON.stringify(s) !== JSON.stringify(state);
   const newPress = Object.keys(s).some(a => !state[a]);
   Object.keys(s).forEach(a => { if (!state[a]) taps[a] = (taps[a] || 0) + 1; });
   state = s;
   if (changed) send();
-  if (newPress && navigator.vibrate) navigator.vibrate(12);
+  if (newPress && opt.haptics && navigator.vibrate) navigator.vibrate(12);
 }
 const btnAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest('.btn'); };
 document.addEventListener('pointerdown', e => {
@@ -111,9 +138,15 @@ document.addEventListener('pointerdown', e => {
   // While the "tap to play" screen is up, a tap only goes full screen; it doesn't press anything.
   if (!startEl.classList.contains('hide')) { goFullscreen(); startEl.classList.add('hide'); return; }
   goFullscreen();
-  fingers.set(e.pointerId, btnAt(e.clientX, e.clientY)); recompute();
+  const hit = document.elementFromPoint(e.clientX, e.clientY);
+  const onStick = opt.style === 'stick' && !!(hit && hit.closest && hit.closest('.stick'));
+  fingers.set(e.pointerId, { el: onStick ? null : btnAt(e.clientX, e.clientY), stick: onStick, x: e.clientX, y: e.clientY }); recompute();
 });
-document.addEventListener('pointermove', e => { if (!fingers.has(e.pointerId)) return; fingers.set(e.pointerId, btnAt(e.clientX, e.clientY)); recompute(); });
+document.addEventListener('pointermove', e => {
+  const f = fingers.get(e.pointerId); if (!f) return;
+  f.x = e.clientX; f.y = e.clientY; if (!f.stick) f.el = btnAt(e.clientX, e.clientY);
+  recompute();
+});
 const lift = e => { fingers.delete(e.pointerId); recompute(); };
 document.addEventListener('pointerup', lift);
 document.addEventListener('pointercancel', lift);
@@ -124,8 +157,14 @@ window.addEventListener('blur', () => { fingers.clear(); recompute(); });
 const editor = PadLayout({
   storageKey: 'derpwars-pad-layout',
   fadeEl: document.querySelector('main'),
+  onChange: l => { opt = l; fingers.clear(); setTimeout(recompute); }, // later: the connection code below isn't set up yet on the first call
   items: [
-    { key: 'dpad', el: document.querySelector('.dpad'), label: 'D-pad' },
+    { key: 'dpad', el: document.querySelector('.dpad'), label: 'whole D-pad', spread: [1, 0] }, // spacing grows away from the screen edge
+    { key: 'up', el: document.querySelector('.dpad .u'), label: '▲', spread: [0, -1] },
+    { key: 'down', el: document.querySelector('.dpad .d'), label: '▼', spread: [0, 1] },
+    { key: 'left', el: document.querySelector('.dpad .l'), label: '◀', spread: [-1, 0] },
+    { key: 'right', el: document.querySelector('.dpad .r'), label: '▶', spread: [1, 0] },
+    { key: 'stick', el: stickEl, label: 'Stick' },
     { key: 'x', el: document.querySelector('.face .x'), label: 'X' },
     { key: 'a', el: document.querySelector('.face .a'), label: 'A' },
     { key: 'b', el: document.querySelector('.face .b'), label: 'B' },

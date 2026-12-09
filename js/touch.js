@@ -19,6 +19,13 @@
   #touch .dpad .d { left: 33%; bottom: 0; width: 34%; height: 36%; }
   #touch .dpad .l { left: 0; top: 33%; width: 36%; height: 34%; }
   #touch .dpad .r { right: 0; top: 33%; width: 36%; height: 34%; }
+  #touch .dpad .mid { position: absolute; left: 36%; top: 36%; width: 28%; height: 28%; border-radius: 50%; }
+  #touch .stick { position: absolute; left: calc(4vmin + env(safe-area-inset-left)); bottom: 5vmin; width: 34vmin; height: 34vmin;
+    border-radius: 50%; background: rgba(40,25,80,.45); border: .6vmin solid rgba(255,255,255,.35); display: none; }
+  #touch .stick .knob { position: absolute; left: 30%; top: 30%; width: 40%; height: 40%; border-radius: 50%;
+    background: rgba(140,110,240,.85); border: .5vmin solid rgba(255,255,255,.6); pointer-events: none; }
+  body[data-style="stick"] #touch .stick { display: block; }
+  body[data-style="stick"] #touch .dpad { display: none; }
   #touch .face { position: absolute; right: calc(2.5vmin + env(safe-area-inset-right)); bottom: 3vmin; width: 40vmin; height: 38vmin; }
   #touch .tb { position: absolute; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center;
     color: #fff; font-size: 5.5vmin; border: .6vmin solid rgba(255,255,255,.55); opacity: .8; text-shadow: 0 .3vmin 0 rgba(0,0,0,.4); }
@@ -39,7 +46,8 @@
 
   const root = document.createElement('div'); root.id = 'touch';
   root.innerHTML = `
-    <div class="zone dpad"><div class="arm u">▲</div><div class="arm l">◀</div><div class="arm r">▶</div><div class="arm d">▼</div></div>
+    <div class="zone dpad"><div class="mid"></div><div class="arm u" data-d="up,jump">▲</div><div class="arm l" data-d="left">◀</div><div class="arm r" data-d="right">▶</div><div class="arm d" data-d="down">▼</div></div>
+    <div class="zone stick"><div class="knob"></div></div>
     <div class="face">
       <div class="tb x" data-a="attack,confirm">X<small id="tx">HIT</small></div>
       <div class="tb a" data-a="jump,confirm">A<small id="ta">JUMP</small></div>
@@ -50,47 +58,64 @@
     <div class="tb sys gear" title="Move and resize the buttons">⚙</div>`;
   document.body.appendChild(root);
 
-  const dpad = root.querySelector('.dpad');
+  const dpad = root.querySelector('.dpad'), stick = root.querySelector('.stick'), knob = stick.querySelector('.knob');
   const arms = { up: dpad.querySelector('.u'), down: dpad.querySelector('.d'), left: dpad.querySelector('.l'), right: dpad.querySelector('.r') };
-  const pointers = new Map(); // pointerId -> {x, y}
+  const pointers = new Map(); // pointerId -> {x, y, stick}
+  let opt = { style: 'dpad', upJump: true, haptics: true }; // filled in by the layout editor
 
-  // Which actions one finger presses. On the D-pad the direction comes from the angle to its centre,
-  // so a thumb can slide between directions (and diagonals) without lifting.
-  function actionsAt(x, y) {
-    const r = dpad.getBoundingClientRect();
-    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    const dx = x - cx, dy = y - cy;
-    if (Math.abs(dx) <= r.width * 0.75 && Math.abs(dy) <= r.height * 0.75) {
-      const out = [], dead = r.width * 0.12;
-      if (Math.hypot(dx, dy) < dead) return out;
-      const ang = Math.atan2(dy, dx) * 180 / Math.PI; // 0 = right, 90 = down
-      if (ang > -67.5 && ang < 67.5) out.push('right');
-      if (ang > 112.5 || ang < -112.5) out.push('left');
-      if (ang > 22.5 && ang < 157.5) out.push('down');
-      if (ang < -22.5 && ang > -157.5) out.push('up', 'jump');
-      return out;
+  // Which actions one finger presses. D-pad: every arrow under the finger (a little margin, so a thumb on the
+  // corner between two arrows presses both). Stick: the direction from the stick's centre.
+  function actionsAt(p) {
+    if (p.stick) {
+      const r = stick.getBoundingClientRect();
+      return PadLayout.stickActions(p.x - (r.left + r.width / 2), p.y - (r.top + r.height / 2), r.width / 2, opt.upJump);
     }
-    const el = document.elementFromPoint(x, y);
+    const out = [];
+    if (opt.style === 'dpad') {
+      for (const el of Object.values(arms)) {
+        const r = el.getBoundingClientRect(), m = r.width * 0.15;
+        if (p.x >= r.left - m && p.x <= r.right + m && p.y >= r.top - m && p.y <= r.bottom + m)
+          for (const a of el.dataset.d.split(',')) if (a !== 'jump' || opt.upJump) out.push(a);
+      }
+      if (out.length) return out;
+    }
+    const el = document.elementFromPoint(p.x, p.y);
     const btn = el && el.closest && el.closest('#touch [data-a]');
     return btn ? btn.dataset.a.split(',') : [];
+  }
+  // Move the stick's knob towards the finger (at most to the rim).
+  function drawKnob() {
+    const p = [...pointers.values()].find(q => q.stick);
+    if (!p) { knob.style.transform = ''; return; }
+    const r = stick.getBoundingClientRect(), R = r.width / 2;
+    let dx = p.x - (r.left + R), dy = p.y - (r.top + R); const d = Math.hypot(dx, dy), max = R * 0.6;
+    if (d > max) { dx *= max / d; dy *= max / d; }
+    // The knob is inside the (maybe scaled) stick, so convert screen pixels to its own pixels.
+    const k = stick.offsetWidth / r.width;
+    knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
   }
 
   function update() {
     const now = {};
-    for (const p of pointers.values()) for (const a of actionsAt(p.x, p.y)) now[a] = true;
-    for (const a in now) if (!held[a]) { tapped[a] = true; if (navigator.vibrate) try { navigator.vibrate(8); } catch (e) {} }
+    for (const p of pointers.values()) for (const a of actionsAt(p)) now[a] = true;
+    for (const a in now) if (!held[a]) { tapped[a] = true; if (opt.haptics && navigator.vibrate) try { navigator.vibrate(8); } catch (e) {} }
     for (const a in held) delete held[a];
     Object.assign(held, now);
     arms.up.classList.toggle('on', !!now.up); arms.down.classList.toggle('on', !!now.down);
     arms.left.classList.toggle('on', !!now.left); arms.right.classList.toggle('on', !!now.right);
     for (const b of root.querySelectorAll('[data-a]')) {
       const acts = b.dataset.a.split(',');
-      b.classList.toggle('on', [...pointers.values()].some(p => { const at = actionsAt(p.x, p.y); return acts.every(a => at.includes(a)); }));
+      b.classList.toggle('on', [...pointers.values()].some(p => { const at = actionsAt(p); return acts.every(a => at.includes(a)); }));
     }
+    drawKnob();
   }
 
-  function down(e) { e.preventDefault(); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); update(); }
-  function move(e) { if (!pointers.has(e.pointerId)) return; e.preventDefault(); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); update(); }
+  function down(e) {
+    e.preventDefault();
+    const onStick = opt.style === 'stick' && e.currentTarget === stick;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, stick: onStick }); update();
+  }
+  function move(e) { const p = pointers.get(e.pointerId); if (!p) return; e.preventDefault(); p.x = e.clientX; p.y = e.clientY; update(); }
   function up(e) { if (!pointers.delete(e.pointerId)) return; update(); }
   for (const el of root.querySelectorAll('.zone, .tb')) el.addEventListener('pointerdown', down);
   window.addEventListener('pointermove', move, { passive: false });
@@ -104,8 +129,13 @@
   const editor = window.PadLayout && window.PadLayout({
     storageKey: 'derpwars-touch-layout',
     fadeEl: root,
+    onChange: l => { opt = l; pointers.clear(); update(); },
     items: [
-      { key: 'dpad', el: dpad, label: 'D-pad' }, { key: 'x', el: q('.x'), label: 'X' }, { key: 'a', el: q('.a'), label: 'A' },
+      { key: 'dpad', el: dpad, label: 'whole D-pad', spread: [1, -1] }, // spacing grows inwards, away from the screen edges
+      { key: 'up', el: arms.up, label: '▲', spread: [0, -1] }, { key: 'down', el: arms.down, label: '▼', spread: [0, 1] },
+      { key: 'left', el: arms.left, label: '◀', spread: [-1, 0] }, { key: 'right', el: arms.right, label: '▶', spread: [1, 0] },
+      { key: 'stick', el: stick, label: 'Stick' },
+      { key: 'x', el: q('.x'), label: 'X' }, { key: 'a', el: q('.a'), label: 'A' },
       { key: 'b', el: q('.b'), label: 'B' }, { key: 'back', el: q('.back'), label: 'BACK' }, { key: 'start', el: q('.start'), label: 'PAUSE' },
     ],
     onOpen: () => { pointers.clear(); update(); for (const a in tapped) delete tapped[a]; },

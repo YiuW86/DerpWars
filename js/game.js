@@ -25,30 +25,35 @@ const P_COLORS = ['#ff4d4d', '#38b6ff'];
 // size = drawing scale so every fighter's head top (not ears, combs or weapons) is at the same height.
 // Sprite sheets all face left. Attack frame times are in seconds for the 6 attack frames.
 // hits: attack frame index -> melee hit. shoot: attack frame index where the projectile leaves.
+// Balance: every fighter does about the same damage per second against a target in reach. Close-range
+// fighters (panda, raccoon, chicken) hit harder than the shooters, who are safer but deal less.
+// Each keeps its trait: chicken = slow, heavy hits; panda = fast combos, short reach; fox = fastest runner,
+// quick weak shots; hamster = slowest, huge rockets; raccoon = all-rounder; frog = best jumper, boomerang;
+// cat = slow floaty planes that are hard to dodge.
 const CHARS = [
-  { id: 'chicken', size: 1.04, name: 'AXE CHICKEN', refFacing: 'L', speed: 380, jump: 1250,
-    atk: { times: [0.08, 0.13, 0.13, 0.07, 0.18, 0.2], cooldown: 0.25,
-           hits: { 3: { dmg: 13, range: 240, kb: 650 } } } },
-  { id: 'panda', size: 0.94, name: 'BOXING PANDA', refFacing: 'L', speed: 460, jump: 1300,
-    atk: { times: [0.05, 0.08, 0.08, 0.08, 0.11, 0.13], cooldown: 0.15,
-           hits: { 1: { dmg: 5, range: 200, kb: 250 }, 3: { dmg: 6, range: 210, kb: 330 }, 4: { dmg: 8, range: 220, kb: 620 } } } },
+  { id: 'chicken', size: 1.04, name: 'AXE CHICKEN', refFacing: 'L', speed: 400, jump: 1250,
+    atk: { times: [0.08, 0.12, 0.12, 0.07, 0.16, 0.18], cooldown: 0.2,
+           hits: { 3: { dmg: 14, range: 245, kb: 700 } } } },
+  { id: 'panda', size: 0.94, name: 'BOXING PANDA', refFacing: 'L', speed: 450, jump: 1300,
+    atk: { times: [0.05, 0.08, 0.08, 0.08, 0.11, 0.13], cooldown: 0.24,
+           hits: { 1: { dmg: 4, range: 200, kb: 250 }, 3: { dmg: 4, range: 210, kb: 330 }, 4: { dmg: 6, range: 220, kb: 620 } } } },
   { id: 'fox', size: 1.19, name: 'ROCKET FOX', refFacing: 'L', speed: 480, jump: 1400,
-    atk: { times: [0.05, 0.08, 0.1, 0.06, 0.1, 0.1], cooldown: 0.2, shoot: { 3: 'rock' } } },
-  { id: 'hamster', size: 0.98, name: 'BAZOOKA HAMSTER', refFacing: 'L', speed: 330, jump: 1150,
-    atk: { times: [0.08, 0.16, 0.06, 0.12, 0.2, 0.16], cooldown: 0.45, shoot: { 2: 'rocket' } } },
+    atk: { times: [0.05, 0.08, 0.1, 0.06, 0.1, 0.1], cooldown: 0.27, shoot: { 3: 'rock' } } },
+  { id: 'hamster', size: 0.98, name: 'BAZOOKA HAMSTER', refFacing: 'L', speed: 350, jump: 1200,
+    atk: { times: [0.08, 0.14, 0.06, 0.12, 0.18, 0.14], cooldown: 0.4, shoot: { 2: 'rocket' } } },
   { id: 'raccoon', size: 1.19, name: 'SIR RACCOON', refFacing: 'R', speed: 440, jump: 1300,
-    atk: { times: [0.05, 0.1, 0.09, 0.1, 0.1, 0.14], cooldown: 0.2,
-           hits: { 2: { dmg: 8, range: 230, kb: 380 }, 4: { dmg: 8, range: 250, kb: 540 } } } },
+    atk: { times: [0.05, 0.1, 0.09, 0.1, 0.1, 0.14], cooldown: 0.22,
+           hits: { 2: { dmg: 6, range: 230, kb: 380 }, 4: { dmg: 8, range: 250, kb: 540 } } } },
   { id: 'frog', size: 0.94, name: 'SHIELD FROG', refFacing: 'L', speed: 420, jump: 1500,
     atk: { times: [0.06, 0.1, 0.08, 0.1, 0.1, 0.14], cooldown: 0.2, shoot: { 2: 'shield' }, holdFrame: 3 } },
   { id: 'cat', size: 1.0, name: 'PAPER CAT', refFacing: 'L', speed: 430, jump: 1350,
-    atk: { times: [0.06, 0.09, 0.09, 0.07, 0.1, 0.14], cooldown: 0.2, shoot: { 3: 'plane' } } },
+    atk: { times: [0.06, 0.09, 0.09, 0.07, 0.1, 0.14], cooldown: 0.22, shoot: { 3: 'plane' } } },
 ];
 const CHAR_BY_ID = Object.fromEntries(CHARS.map(c => [c.id, c]));
 
 const PROJ = {
   rock:   { speed: 1350, dmg: 7,  kb: 300, r: 16, y: 0.62 },
-  rocket: { speed: 1000, dmg: 16, kb: 800, r: 22, y: 0.55 },
+  rocket: { speed: 1000, dmg: 15, kb: 800, r: 22, y: 0.55 },
   plane:  { speed: 780,  dmg: 9,  kb: 280, r: 30, y: 0.8 },
   shield: { speed: 1100, dmg: 7, kb: 450, r: 45, y: 0.55, range: 760 }, // can hit going out and coming back
 };
@@ -57,6 +62,24 @@ const MAPS = [
   { id: 'supermarket', name: 'SUPERMARKET SMACKDOWN' },
   { id: 'school', name: 'SCHOOLYARD SCUFFLE' },
   { id: 'livingroom', name: 'LIVING ROOM RUMBLE' },
+  { id: 'park', name: 'PARK PANDEMONIUM' },
+  { id: 'funfair', name: 'FUNFAIR FRENZY' },
+  { id: 'space', name: 'SPACE STATION SLAPDOWN' },
+];
+// Songs. 'select' plays in the menus, the fight plays the one picked on the arena screen.
+const SONGS = [
+  { id: 'derpwars', name: 'DERP WARS', file: 'derp_wars.mp3', desc: 'The official anthem. Hum it while you lose.' },
+  { id: 'battle', name: "DUCK'S ROCKET PUNCH", file: 'battle_theme.mp3', desc: 'No duck was harmed. A rocket was.' },
+  { id: 'select', name: 'THE GRANDIOSE BRAWLER', file: 'select_theme.mp3', desc: 'Very grand. Very brawly. Plays in the menus.' },
+];
+const FIGHT_SONGS = [...SONGS.map(s => s.id), 'random'];
+const songName = id => id === 'random' ? 'RANDOM' : SONGS.find(s => s.id === id).name;
+// Computer opponent strength (VS PC).
+const DIFFICULTY = [
+  { id: 'easy', name: 'EASY', desc: 'Sleepy. Forgets to block. Wanders off.', atk: 0.35, block: 0, dodge: 1.2, nap: 0.9, color: '#7dff6a' },
+  { id: 'normal', name: 'NORMAL', desc: 'A fair fight. Blocks now and then.', atk: 1, block: 3, dodge: 6, nap: 0, color: '#ffe066' },
+  { id: 'hard', name: 'HARD', desc: 'Blocks, dodges, and smashes on the run.', atk: 1.6, block: 6, dodge: 10, nap: 0, color: '#ff8a1f' },
+  { id: 'derp', name: 'DERP LORD', desc: 'Has read the move list. Twice.', atk: 2.4, block: 10, dodge: 16, nap: 0, color: '#ff4d6a' },
 ];
 
 // Positions on the character select background (measured on the 1344x756 picture, scaled to 1920x1080).
@@ -77,7 +100,7 @@ function loadImage(key, src) {
     i.src = src;
   });
 }
-const TRACKS = { select: new Audio('assets/audio/select_theme.mp3'), battle: new Audio('assets/audio/battle_theme.mp3') };
+const TRACKS = Object.fromEntries(SONGS.map(s => [s.id, new Audio('assets/audio/' + s.file)]));
 Object.values(TRACKS).forEach(a => { a.loop = true; a.preload = 'auto'; });
 let music = TRACKS.select;
 music.volume = 0.7;
@@ -381,7 +404,7 @@ function go(next) {
 }
 
 // Remember choices between scenes.
-const game = { picks: [null, null], cpu: false, map: 0, mode: 'cpu', game: null, raceMode: 'race1' };
+const game = { picks: [null, null], cpu: false, map: 0, mode: 'cpu', game: null, raceMode: 'race1', music: 'derpwars', difficulty: 1 };
 
 // --- Character select ------------------------------------------------------
 const SelectScene = {
@@ -393,44 +416,67 @@ const SelectScene = {
     this.joined = [true, this.cpu];   // in player vs player, player 2 joins by pressing a button
     this.t = 0; this.doneT = 0;
     this.randomShow = [0, 0];
+    this.step = 'me';
     playMusic('select', 0.7);
     input[1].cpu = null;
   },
   pickFor(p) { return this.cursor[p] === 7 ? CHARS[this.randomShow[p]].id : CHARS[this.cursor[p]].id; },
   update(dt) {
     this.t += dt;
+    for (let p = 0; p < 2; p++) if (this.cursor[p] === 7 && !this.locked[p]) this.randomShow[p] = Math.floor(this.t * 12 + p * 3) % CHARS.length;
+    if (this.cpu) { this.updateVsComputer(); return; }
     for (let p = 0; p < 2; p++) {
-      if (this.cursor[p] === 7 && !this.locked[p]) this.randomShow[p] = Math.floor(this.t * 12 + p * 3) % CHARS.length;
-      if (p === 1 && this.cpu) continue;
       if (p === 1 && !this.joined[1]) {
         if (ACTIONS.some(a => pressed(1, a)) || phoneConnected(1)) { this.joined[1] = true; this.locked[1] = false; sfx('lock'); }
         continue;
       }
       if (!this.locked[p]) {
-        if (pressed(p, 'left')) { this.cursor[p] = (this.cursor[p] + 7) % 8; sfx('move'); }
-        if (pressed(p, 'right')) { this.cursor[p] = (this.cursor[p] + 1) % 8; sfx('move'); }
-        if (pressed(p, 'confirm') && this.t > 0.2) {
-          if (this.cursor[p] === 7) this.randomShow[p] = Math.floor(Math.random() * CHARS.length);
-          this.locked[p] = true; sfx('lock');
-        } else if (pressed(p, 'back') && p === 0) { sfx('back'); go(MenuScene); return; }
+        if (this.moveCursor(p, p)) return;
       } else if (pressed(p, 'back')) {
         this.locked[p] = false; sfx('back');
       }
     }
-    // The computer side picks a random fighter as soon as player 1 locks in.
-    if (this.cpu) {
-      if (this.locked[0] && !this.locked[1]) { this.cursor[1] = 7; this.randomShow[1] = Math.floor(Math.random() * CHARS.length); }
-      this.locked[1] = this.locked[0];
-    }
-
     if (this.locked[0] && this.locked[1]) {
       this.doneT += dt;
-      if (this.doneT > 0.9) {
-        game.picks = [this.pickFor(0), this.pickFor(1)];
-        game.cpu = game.mode === 'cpu';
-        go(MapScene);
-      }
+      if (this.doneT > 0.9) this.finish();
     } else this.doneT = 0;
+  },
+  // Player `p` moves the cursor of side `side` (in VS PC player 1 also picks the computer's fighter).
+  // Returns true when the scene was left.
+  moveCursor(p, side) {
+    if (pressed(p, 'left')) { this.cursor[side] = (this.cursor[side] + 7) % 8; sfx('move'); }
+    if (pressed(p, 'right')) { this.cursor[side] = (this.cursor[side] + 1) % 8; sfx('move'); }
+    if (pressed(p, 'confirm') && this.t > 0.2) {
+      if (this.cursor[side] === 7) this.randomShow[side] = Math.floor(Math.random() * CHARS.length);
+      this.locked[side] = true; sfx('lock');
+    } else if (pressed(p, 'back') && side === 0) { sfx('back'); go(MenuScene); return true; }
+    return false;
+  },
+  // VS PC / practice: 1) pick your fighter, 2) pick the computer's fighter, 3) (VS PC) pick the difficulty.
+  updateVsComputer() {
+    const back = pressed(0, 'back');
+    if (this.step === 'me') {
+      if (this.moveCursor(0, 0)) return;
+      if (this.locked[0]) { this.step = 'opp'; this.t = 0; }
+    } else if (this.step === 'opp') {
+      if (back) { this.locked[0] = false; this.step = 'me'; sfx('back'); return; }
+      this.moveCursor(0, 1);
+      if (this.locked[1]) { this.step = game.mode === 'cpu' ? 'diff' : 'done'; this.t = 0; }
+    } else if (this.step === 'diff') {
+      const n = DIFFICULTY.length;
+      if (pressed(0, 'left')) { game.difficulty = (game.difficulty + n - 1) % n; sfx('move'); }
+      if (pressed(0, 'right')) { game.difficulty = (game.difficulty + 1) % n; sfx('move'); }
+      if (back) { this.locked[1] = false; this.step = 'opp'; sfx('back'); return; }
+      if (pressed(0, 'confirm') && this.t > 0.2) { sfx('lock'); this.step = 'done'; this.doneT = 0; }
+    } else if (this.step === 'done') {
+      if (back) { this.step = game.mode === 'cpu' ? 'diff' : 'opp'; if (this.step === 'opp') this.locked[1] = false; sfx('back'); return; }
+      if ((this.doneT += STEP) > 0.6) this.finish();
+    }
+  },
+  finish() {
+    game.picks = [this.pickFor(0), this.pickFor(1)];
+    game.cpu = game.mode === 'cpu';
+    go(MapScene);
   },
   draw() {
     drawCover(IMG.select);
@@ -447,6 +493,7 @@ const SelectScene = {
     // Player cursors.
     for (let p = 0; p < 2; p++) {
       if (p === 1 && !this.joined[1]) continue;
+      if (p === 1 && this.cpu && this.step === 'me') continue;
       const i = this.cursor[p];
       const x = CARD_X[i] * S, y = CARD_Y * S, w = CARD_W * S, h = CARD_H * S;
       const pulse = this.locked[p] ? 1 : 0.6 + 0.4 * Math.sin(this.t * 8);
@@ -468,9 +515,9 @@ const SelectScene = {
         text('or scan the 2P code with a phone', px, py - 100, 30, '#ffe066');
         continue;
       }
-      if (p === 1 && this.cpu && !this.locked[1]) {
+      if (p === 1 && this.cpu && this.step === 'me') {
         text(game.mode === 'practice' ? 'TRAINING DUMMY' : 'CPU', px, py - 230, 56, '#fff');
-        text('picks after you', px, py - 170, 36, '#ffe066');
+        text('you pick it next', px, py - 170, 36, '#ffe066');
         continue;
       }
       const id = this.pickFor(p);
@@ -479,17 +526,40 @@ const SelectScene = {
       const nm = this.cursor[p] === 7 && !this.locked[p] ? 'RANDOM' : CHAR_BY_ID[id].name;
       ctx.fillStyle = 'rgba(20,10,40,0.75)'; roundRect(px - 230, py + 8, 460, 56, 28); ctx.fill();
       text(nm, px, py + 37, 40, this.locked[p] ? '#ffe066' : '#fff');
-      if (this.locked[p]) {
+      if (this.locked[p] && !(this.cpu && (this.step === 'diff' || this.step === 'done'))) {
         ctx.save(); ctx.translate(px, py - 190); ctx.rotate(-0.12);
         text(p === 1 && this.cpu ? CPU_NAME() + ' READY!' : 'READY!', 0, 0, 80, P_COLORS[p], 'center', '#fff', 12);
         ctx.restore();
       }
     }
+    if (this.cpu) this.drawVsComputerHint();
     drawPhonePanel(0, 100, 290);
     if (game.mode === 'pvp') drawPhonePanel(1, W - 100, 290);
     text(MODES.find(m => m.id === game.mode).name + '   ·   B / BACK: MENU', 30, H - 24, 26, 'rgba(255,255,255,0.75)', 'left');
     if (!window.touchPad || !window.touchPad.enabled) text('P: FULLSCREEN', W - 20, H - 24, 22, 'rgba(255,255,255,0.6)', 'right');
   },
+};
+
+SelectScene.drawVsComputerHint = function () {
+  const who = game.mode === 'practice' ? 'DUMMY' : 'CPU';
+  const msg = { me: 'STEP 1 · PICK YOUR FIGHTER', opp: 'STEP 2 · PICK THE ' + who + "'S FIGHTER   (B: BACK)", diff: 'STEP 3 · HOW TOUGH?', done: '' }[this.step];
+  if (msg) { ctx.fillStyle = 'rgba(20,10,40,0.8)'; roundRect(W / 2 - 560, 20, 1120, 70, 30); ctx.fill(); text(msg, W / 2, 56, 38, '#ffe066'); }
+  if (game.mode !== 'cpu' || (this.step !== 'diff' && this.step !== 'done')) return;
+  // Difficulty picker in the middle of the screen.
+  const d = DIFFICULTY[game.difficulty], bw = 900, bh = 230, x = W / 2 - bw / 2, y = 250;
+  ctx.save(); ctx.shadowColor = d.color; ctx.shadowBlur = 30;
+  ctx.fillStyle = 'rgba(20,10,40,0.92)'; roundRect(x, y, bw, bh, 30); ctx.fill();
+  ctx.lineWidth = 8; ctx.strokeStyle = d.color; ctx.stroke(); ctx.restore();
+  text('CPU DIFFICULTY', W / 2, y + 40, 34, '#fff');
+  const pulse = this.step === 'diff' ? 1 + 0.04 * Math.sin(this.t * 6) : 1;
+  text(d.name, W / 2, y + 108, 80 * pulse, d.color, 'center', '#1a0f2e', 12);
+  if (this.step === 'diff') { text('◀', x + 70, y + 108, 70, '#fff'); text('▶', x + bw - 70, y + 108, 70, '#fff'); }
+  // Strength pips.
+  for (let i = 0; i < DIFFICULTY.length; i++) {
+    ctx.fillStyle = i <= game.difficulty ? d.color : 'rgba(255,255,255,0.2)';
+    ctx.beginPath(); ctx.arc(W / 2 + (i - 1.5) * 44, y + 158, 13, 0, Math.PI * 2); ctx.fill();
+  }
+  text(this.step === 'diff' ? d.desc + '   ·   A: OK' : 'READY!', W / 2, y + 200, 28, '#c8b8ff');
 };
 
 // --- Main menu: pick a mode ---------------------------------------------------
@@ -498,6 +568,7 @@ const MODES = [
   { id: 'cpu', name: 'VS PC', desc: 'One player against the computer. Best of 3.' },
   { id: 'pvp', name: 'PLAYER VS PLAYER', desc: 'Two players on one screen. Best of 3.' },
   { id: 'online', name: 'ONLINE VS', desc: 'Two phones, each with its own screen. Needs internet.' },
+  { id: 'moves', name: 'MOVE LIST', desc: 'Every move, how to do it, and a live demo.' },
 ];
 // Which side this phone plays online (0 = host / left, 1 = guest / right). Set by js/online.js.
 const onlineMe = () => (window.Net ? Net.me : 0);
@@ -506,6 +577,8 @@ const CPU_NAME = () => (game.mode === 'practice' ? 'DUMMY' : 'CPU');
 const GAMES = [
   { id: 'fight', name: 'DERP FIGHT', desc: 'Brawl it out with derpy fighters.' },
   { id: 'race', name: 'DERP KART', desc: 'Race karts, grab nitro, win the podium.' },
+  { id: 'library', name: 'DERPEDIA', desc: 'Meet the fighters: bios, stats and every move.' },
+  { id: 'jukebox', name: 'JUKEBOX', desc: 'Listen to the DerpWars soundtrack.' },
 ];
 const gameModes = id => (id === 'fight' ? MODES : RACE_MODES);
 const MenuScene = {
@@ -516,7 +589,7 @@ const MenuScene = {
   },
   items() { return this.level === 0 ? GAMES : gameModes(game.game); },
   pickSel() {
-    const cur = this.level === 0 ? game.game : (game.game === 'fight' ? game.mode : game.raceMode);
+    const cur = this.level === 0 ? (game.game || this.lastTop) : (game.game === 'fight' ? game.mode : game.raceMode);
     this.sel = Math.max(0, this.items().findIndex(m => m.id === cur));
   },
   update(dt) {
@@ -528,8 +601,12 @@ const MenuScene = {
     const awake = this.awake; this.awake = anyInputSeen;
     if (anyPressed('confirm') && this.t > 0.25 && awake) {
       sfx('lock');
-      if (this.level === 0) { game.game = items[this.sel].id; this.level = 1; this.t = 0; this.pickSel(); }
-      else if (game.game === 'fight') { game.mode = items[this.sel].id; go(game.mode === 'online' ? OnlineScene : SelectScene); }
+      const id = items[this.sel].id;
+      if (this.level === 0 && id === 'library') { LibraryScene.from = 'top'; this.lastTop = id; go(LibraryScene); }
+      else if (this.level === 0 && id === 'jukebox') { this.lastTop = id; go(JukeboxScene); }
+      else if (this.level === 0) { game.game = id; this.level = 1; this.t = 0; this.pickSel(); }
+      else if (game.game === 'fight' && id === 'moves') { LibraryScene.from = 'fight'; go(LibraryScene); }
+      else if (game.game === 'fight') { game.mode = id; go(game.mode === 'online' ? OnlineScene : SelectScene); }
       else { game.raceMode = items[this.sel].id; go(KartSelectScene); }
     } else if (anyPressed('back') && this.level === 1) { sfx('back'); this.level = 0; this.pickSel(); }
     else if (anyPressed('back') && this.level === 0 && this.t > 0.25) { sfx('back'); go(TitleScene); }
@@ -552,18 +629,20 @@ const MenuScene = {
       drawPortrait(CHARS[(Math.floor(this.t / 3) + 3) % CHARS.length].id, W - 300, 980, 520, 'L');
     }
     if (this.level === 1) text(GAMES.find(g => g.id === game.game).name, W / 2, 300, 50, '#fff', 'center', '#3a1260', 8);
-    const bw = 760, bh = 120, x = W / 2 - bw / 2;
+    // Buttons shrink a little when there are many of them, so they all fit above the hint line.
+    const n = items.length, bw = 760, bh = n <= 3 ? 120 : Math.min(120, Math.floor((540 - (n - 1) * 14) / n));
+    const step = n <= 3 ? 165 : bh + 14, top = n <= 3 ? 360 : 340, x = W / 2 - bw / 2, big = bh / 120;
     items.forEach((m, i) => {
-      const y = 360 + i * 165, sel = i === this.sel;
+      const y = top + i * step, sel = i === this.sel;
       ctx.save();
       if (sel) { ctx.shadowColor = '#ffe066'; ctx.shadowBlur = 30; }
-      ctx.fillStyle = sel ? '#ff8a1f' : 'rgba(40,20,80,0.9)'; roundRect(x, y, bw, bh, 28); ctx.fill();
+      ctx.fillStyle = sel ? '#ff8a1f' : 'rgba(40,20,80,0.9)'; roundRect(x, y, bw, bh, 28 * big); ctx.fill();
       ctx.lineWidth = sel ? 10 : 5; ctx.strokeStyle = sel ? '#ffe066' : '#8a6aff'; ctx.stroke();
       ctx.restore();
-      text(m.name, W / 2, y + 52, sel ? 62 : 54, '#fff', 'center', '#3a1260', 10);
-      text(m.desc, W / 2, y + 98, 26, sel ? '#fff7d0' : '#c8b8ff', 'center', 'rgba(0,0,0,0.5)', 4);
+      text(m.name, W / 2, y + 52 * big, (sel ? 62 : 54) * big, '#fff', 'center', '#3a1260', 10 * big);
+      text(m.desc, W / 2, y + 98 * big, 26 * Math.max(0.9, big), sel ? '#fff7d0' : '#c8b8ff', 'center', 'rgba(0,0,0,0.5)', 4);
     });
-    text(this.level === 0 ? 'UP / DOWN: CHOOSE      A / ATTACK: OK' : 'UP / DOWN: CHOOSE      A / ATTACK: START      B: BACK', W / 2, 880, 34, '#ffe066');
+    text(this.level === 0 ? 'UP / DOWN: CHOOSE      A / ATTACK: OK' : 'UP / DOWN: CHOOSE      A / ATTACK: START      B: BACK', W / 2, 910, 34, '#ffe066');
     drawPhonePanel(0, 100, 290);
     drawPhonePanel(1, W - 100, 290);
     if (!anyInputSeen) {
@@ -670,39 +749,68 @@ function drawPadIcon(x, y, w, alpha) {
 }
 
 // --- Map select ------------------------------------------------------------
+// A 3 x 2 grid of arenas, and a music row under it. Up / down moves between the rows.
+const MAP_COLS = 3;
+const pickSong = id => (id === 'random' ? SONGS[Math.floor(Math.random() * SONGS.length)].id : id);
 const MapScene = {
-  enter() { this.sel = game.map; this.t = 0; },
+  enter() { this.sel = game.map; this.row = Math.floor(this.sel / MAP_COLS); this.t = 0; this.song = FIGHT_SONGS.indexOf(game.music); if (this.song < 0) this.song = 0; },
+  get onMusic() { return this.row === Math.ceil(MAPS.length / MAP_COLS); },
+  // Shared by the online version: `press` tells if an action was just pressed. Returns 'fight', 'back' or nothing.
+  nav(press) {
+    const rows = Math.ceil(MAPS.length / MAP_COLS);
+    if (press('up') && this.row > 0) { this.row--; if (!this.onMusic) this.sel = Math.min(MAPS.length - 1, this.row * MAP_COLS + this.sel % MAP_COLS); sfx('move'); }
+    else if (press('down') && this.row < rows) { this.row++; if (!this.onMusic) this.sel = Math.min(MAPS.length - 1, this.row * MAP_COLS + this.sel % MAP_COLS); sfx('move'); }
+    const lr = (press('left') ? -1 : 0) + (press('right') ? 1 : 0);
+    if (lr && this.onMusic) {
+      this.song = (this.song + FIGHT_SONGS.length + lr) % FIGHT_SONGS.length; sfx('move');
+      const id = FIGHT_SONGS[this.song];
+      if (id !== 'random') playMusic(id, 0.6); // a preview of the song
+    } else if (lr) {
+      this.sel = (this.sel + MAPS.length + lr) % MAPS.length; this.row = Math.floor(this.sel / MAP_COLS); sfx('move');
+    }
+    if (press('confirm') && this.t > 0.25) {
+      game.map = this.sel; game.music = FIGHT_SONGS[this.song]; game.fightSong = pickSong(game.music);
+      sfx('lock'); return 'fight';
+    }
+    if (press('back')) { sfx('back'); return 'back'; }
+  },
   update(dt) {
     this.t += dt;
-    if (anyPressed('left')) { this.sel = (this.sel + MAPS.length - 1) % MAPS.length; sfx('move'); }
-    if (anyPressed('right')) { this.sel = (this.sel + 1) % MAPS.length; sfx('move'); }
-    if (anyPressed('confirm') && this.t > 0.25) { game.map = this.sel; sfx('lock'); go(FightScene); }
-    if (anyPressed('back')) { sfx('back'); go(SelectScene); }
+    const r = this.nav(anyPressed);
+    if (r === 'fight') go(FightScene); else if (r === 'back') go(SelectScene);
   },
   draw() {
     drawCover(IMG[MAPS[this.sel].id]);
-    ctx.fillStyle = 'rgba(10,5,30,0.55)'; ctx.fillRect(0, 0, W, H);
-    text('CHOOSE YOUR ARENA', W / 2, 120, 96, '#ffe066');
-    const cw = 520, ch = 292, gap = 60, x0 = (W - (cw * 3 + gap * 2)) / 2, y0 = 360;
+    ctx.fillStyle = 'rgba(10,5,30,0.6)'; ctx.fillRect(0, 0, W, H);
+    text('CHOOSE YOUR ARENA', W / 2, 80, 80, '#ffe066');
+    const cw = 440, ch = 248, gx = 56, gy = 96, x0 = (W - (cw * MAP_COLS + gx * (MAP_COLS - 1))) / 2, y0 = 160;
     MAPS.forEach((m, i) => {
-      const x = x0 + i * (cw + gap), sel = i === this.sel;
-      const grow = sel ? 1.08 + Math.sin(this.t * 5) * 0.01 : 1;
-      const w = cw * grow, h = ch * grow, cx = x + cw / 2, cy = y0 + ch / 2;
+      const x = x0 + (i % MAP_COLS) * (cw + gx), y = y0 + Math.floor(i / MAP_COLS) * (ch + gy);
+      const sel = i === this.sel, active = sel && !this.onMusic;
+      const grow = active ? 1.06 + Math.sin(this.t * 5) * 0.01 : 1;
+      const w = cw * grow, h = ch * grow, cx = x + cw / 2, cy = y + ch / 2;
       ctx.save();
       roundRect(cx - w / 2, cy - h / 2, w, h, 22); ctx.clip();
       const img = IMG[m.id]; if (img) ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
       if (!sel) { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(cx - w / 2, cy - h / 2, w, h); }
       ctx.restore();
-      ctx.save(); ctx.lineWidth = sel ? 12 : 6; ctx.strokeStyle = sel ? '#ffe066' : '#8a6a3a';
-      if (sel) { ctx.shadowColor = '#ffe066'; ctx.shadowBlur = 30; }
+      ctx.save(); ctx.lineWidth = sel ? 12 : 6; ctx.strokeStyle = active ? '#ffe066' : sel ? '#c9a23a' : '#8a6a3a';
+      if (active) { ctx.shadowColor = '#ffe066'; ctx.shadowBlur = 30; }
       roundRect(cx - w / 2, cy - h / 2, w, h, 22); ctx.stroke(); ctx.restore();
-      text(m.name, cx, cy + h / 2 + 50, sel ? 40 : 32, sel ? '#fff' : '#bbb');
+      text(m.name, cx, cy + h / 2 + 34, sel ? 34 : 28, sel ? '#fff' : '#bbb');
     });
-    // The two fighters preview at the bottom, facing each other.
-    drawPortrait(game.picks[0], 330, H - 30, 330, 'R');
-    drawPortrait(game.picks[1], W - 330, H - 30, 330, 'L');
-    text('VS', W / 2, H - 170, 110, '#ff9a2e');
-    text('◀ ▶ CHOOSE    A / ATTACK: FIGHT!    B: BACK', W / 2, H - 50, 34, '#fff');
+    // Music row.
+    const my = 912, on = this.onMusic, mw = 900;
+    ctx.save(); if (on) { ctx.shadowColor = '#ffe066'; ctx.shadowBlur = 30; }
+    ctx.fillStyle = on ? 'rgba(255,138,31,0.95)' : 'rgba(40,20,80,0.9)'; roundRect(W / 2 - mw / 2, my - 52, mw, 104, 52); ctx.fill();
+    ctx.lineWidth = on ? 8 : 5; ctx.strokeStyle = on ? '#ffe066' : '#8a6aff'; ctx.stroke(); ctx.restore();
+    text('♪ MUSIC', W / 2 - mw / 2 + 120, my, 34, '#fff');
+    text(songName(FIGHT_SONGS[this.song]), W / 2 + 70, my, on ? 44 : 38, '#fff');
+    if (on) { text('◀', W / 2 - 200, my, 44, '#fff'); text('▶', W / 2 + mw / 2 - 50, my, 44, '#fff'); }
+    // The two fighters at the bottom corners, facing each other.
+    drawPortrait(game.picks[0], 150, H - 20, 300, 'R');
+    drawPortrait(game.picks[1], W - 150, H - 20, 300, 'L');
+    text('◀ ▶ ▲ ▼ CHOOSE    A / ATTACK: FIGHT!    B: BACK', W / 2, H - 34, 30, '#fff');
   },
 };
 
@@ -994,9 +1102,9 @@ const FightScene = {
     this.f = [new Fighter(game.picks[0], 0, 520), new Fighter(game.picks[1], 1, W - 520)];
     // VS PC: the CPU drives player 2. Practice: the dummy gets "nothing pressed", so it stands still.
     input[1].cpu = game.mode === 'pvp' || game.mode === 'online' ? null : Object.fromEntries(ACTIONS.map(a => [a, false]));
-    this.cpuState = { t: 0, retreat: 0, block: 0 };
+    this.cpuState = { t: 0, retreat: 0, block: 0, nap: 0 };
     this.round = 1; this.startRound();
-    playMusic('battle', 0.6);
+    playMusic(game.fightSong || pickSong(game.music), 0.6);
     this.paused = false;
   },
   startRound() {
@@ -1080,21 +1188,26 @@ const FightScene = {
     }
   },
   cpu(dt) {
-    const me = this.f[1], op = this.f[0], c = me.c, cs = this.cpuState;
+    const me = this.f[1], op = this.f[0], c = me.c, cs = this.cpuState, D = DIFFICULTY[game.difficulty] || DIFFICULTY[1];
     const out = { left: false, right: false, jump: false, attack: false };
-    cs.t -= dt; cs.retreat -= dt;
+    cs.t -= dt; cs.retreat -= dt; cs.nap -= dt;
     const dx = op.x - me.x, ad = Math.abs(dx), toward = dx > 0 ? 'right' : 'left', away = dx > 0 ? 'left' : 'right';
     const ranged = !!c.atk.shoot;
     const reach = ranged ? 1500 : Math.max(...Object.values(c.atk.hits).map(h => h.range)) - 30;
     const want = ranged ? 560 : reach * 0.8;
+    // Easy: now and then it just stands around for a moment.
+    if (D.nap && cs.nap <= -1.5 && rand() < dt * D.nap) cs.nap = 0.6 + rand() * 0.9;
+    if (cs.nap > 0) return op.state === 'ko' ? {} : out;
     if (cs.retreat > 0) out[away] = true;
     else if (ad > want + 40) out[toward] = true;
     else if (ranged && ad < 300) { cs.retreat = 0.6; }
-    if (ad < reach && Math.abs(op.y - me.y) < 160 && rand() < dt * (ranged ? 2 : 6)) out.attack = true;
+    if (ad < reach && Math.abs(op.y - me.y) < 160 && rand() < dt * (ranged ? 2 : 6) * D.atk) out.attack = true;
+    // Harder levels punish a whiff: attack right after the player's attack ends nearby.
+    if (D.atk > 1.2 && !ranged && ad < reach && op.state === 'attack' && op.t > 0.3 && rand() < dt * 8) out.attack = true;
     const danger = this.proj.some(pr => pr.op === op.p && Math.abs(pr.x - me.x) < 360 && Math.sign(me.x - pr.x) === Math.sign(pr.vx));
-    if ((danger && rand() < dt * 6) || rand() < dt * 0.25) out.jump = true;
+    if ((danger && rand() < dt * D.dodge) || rand() < dt * 0.25) out.jump = true;
     // Sometimes raise a guard when the player attacks up close or a shot is coming.
-    if (cs.block <= 0 && me.grounded && ((op.state === 'attack' && ad < 420) || danger) && rand() < dt * 3) cs.block = 0.35 + rand() * 0.4;
+    if (D.block && cs.block <= 0 && me.grounded && ((op.state === 'attack' && ad < 420) || danger) && rand() < dt * D.block) cs.block = 0.35 + rand() * 0.4;
     if (cs.block > 0) { cs.block -= dt; return { block: true }; }
     if (op.state === 'ko') return {};
     return out;
@@ -1171,7 +1284,10 @@ const FightScene = {
       if (!pr.hitDone && target.state !== 'ko' && this.phase === 'fight' &&
           pr.x + P.r > tb.x && pr.x - P.r < tb.x + tb.w && pr.y + P.r > tb.y && pr.y - P.r < tb.y + tb.h) {
         pr.hitDone = true;
-        this.hit(owner, target, P.dmg * (pr.smash ? 1.5 : 1), P.kb * Math.sign(pr.vx || 1), pr.x, pr.y, pr.smash);
+        // The push goes away from the projectile. (For the returning boomerang shield this means a guard that
+        // blocked it going out also blocks it coming back, since it is still in front.)
+        const dir = pr.kind === 'shield' ? Math.sign(target.x - pr.x) || Math.sign(pr.vx) || 1 : Math.sign(pr.vx || 1);
+        this.hit(owner, target, P.dmg * (pr.smash ? 1.5 : 1), P.kb * dir, pr.x, pr.y, pr.smash);
         pr.smash = false;
         if (pr.kind === 'rocket') { this.burst(pr.x, pr.y, '#ff8a1f', 26); sfx('boom'); }
         if (pr.kind !== 'shield') pr.dead = true;
@@ -1277,8 +1393,20 @@ const FightScene = {
     }
     if (this.paused) {
       ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, W, H);
-      text('PAUSED', W / 2, H / 2 - 60, 130, '#ffe066');
-      text('A / START: RESUME      B / BACK: QUIT TO CHARACTER SELECT', W / 2, H / 2 + 60, 38, '#fff');
+      text('PAUSED', W / 2, 150, 130, '#ffe066');
+      text('A / START: RESUME      B / BACK: QUIT TO CHARACTER SELECT', W / 2, 260, 38, '#fff');
+      // Quick move list for both fighters (the full list with demos is in DERPEDIA / MOVE LIST).
+      if (typeof movesFor === 'function') this.f.forEach((f, i) => {
+        const bx = i === 0 ? 80 : W / 2 + 20, bw = W / 2 - 100, by = 340;
+        ctx.fillStyle = 'rgba(40,20,80,0.9)'; roundRect(bx, by, bw, 560, 26); ctx.fill();
+        ctx.lineWidth = 5; ctx.strokeStyle = P_COLORS[i]; ctx.stroke();
+        text(f.c.name, bx + 30, by + 50, 46, P_COLORS[i], 'left');
+        movesFor(f.id).forEach((m, k) => {
+          const y = by + 120 + k * 72;
+          text(m.name, bx + 30, y, 30, '#fff', 'left');
+          drawCombo(m.combo, bx + bw - 30, y, 44, 'right');
+        });
+      });
     }
   },
 };
