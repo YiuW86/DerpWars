@@ -151,7 +151,8 @@ window.addEventListener('keydown', e => {
   unlockAudio();
 });
 window.addEventListener('keyup', e => keysDown.delete(e.code));
-window.addEventListener('pointerdown', () => unlockAudio());
+let screenTaps = 0; // taps anywhere on the screen, so the title screen starts on a tap too
+window.addEventListener('pointerdown', () => { screenTaps++; unlockAudio(); });
 window.addEventListener('blur', () => keysDown.clear());
 
 function toggleFullscreen() {
@@ -299,8 +300,9 @@ const anyPressed = a => pressed(0, a) || pressed(1, a);
 // ---------------------------------------------------------------------------
 // Drawing helpers
 // ---------------------------------------------------------------------------
+let fontWeight = ''; // 'bold ' while drawing the title screen
 function text(str, x, y, size, color = '#fff', align = 'center', stroke = '#1a0f2e', sw = 0) {
-  ctx.font = `${size}px ${FONT}`;
+  ctx.font = `${fontWeight}${size}px ${FONT}`;
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
@@ -510,6 +512,7 @@ const MenuScene = {
       else if (game.game === 'fight') { game.mode = items[this.sel].id; go(SelectScene); }
       else { game.raceMode = items[this.sel].id; go(KartSelectScene); }
     } else if (anyPressed('back') && this.level === 1) { sfx('back'); this.level = 0; this.pickSel(); }
+    else if (anyPressed('back') && this.level === 0 && this.t > 0.25) { sfx('back'); go(TitleScene); }
   },
   draw() {
     drawCover(IMG.select);
@@ -550,6 +553,54 @@ const MenuScene = {
     if (!window.touchPad || !window.touchPad.enabled) text('P: FULLSCREEN', W - 20, H - 24, 22, 'rgba(255,255,255,0.6)', 'right');
   },
 };
+
+// --- Title screen ----------------------------------------------------------
+// Arcade style: the picture with white text that slowly fades in and out. Any button (or a tap) starts.
+const TitleScene = {
+  enter() { this.t = 0; this.taps = screenTaps; playMusic('select', 0.7); input[1].cpu = null; },
+  update(dt) {
+    this.t += dt;
+    const tapped = screenTaps !== this.taps; this.taps = screenTaps;
+    if (this.t > 0.4 && (tapped || ACTIONS.some(a => anyPressed(a)))) { sfx('lock'); game.game = null; go(MenuScene); }
+  },
+  draw() {
+    drawCover(IMG.title);
+    // Bottom band so the text reads well on the busy picture.
+    const g = ctx.createLinearGradient(0, H - 190, 0, H);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.55)');
+    ctx.fillStyle = g; ctx.fillRect(0, H - 190, W, 190);
+    const pulse = (speed, lo, phase = 0) => lo + (1 - lo) * (0.5 + 0.5 * Math.sin(this.t * speed + phase));
+    const white = a => `rgba(255,255,255,${a})`, dark = a => `rgba(20,10,40,${a})`;
+    fontWeight = 'bold ';
+    const small = pulse(1.6, 0.35, 1);
+    text('VER. 1.0.42 (BETA-ISH)', 26, 36, 24, white(small), 'left', dark(small * 0.8), 5);
+    text('INSERT COIN OR SNACK', W - 26, 36, 24, white(small), 'right', dark(small * 0.8), 5);
+    const big = pulse(3.2, 0.12);
+    text('→  PRESS ANY BUTTON TO BRAWL!', W / 2 - 34, 972, 50, white(big), 'center', dark(big * 0.9), 10);
+    drawPadIcon(W / 2 + 452, 970, 46, big);
+    const menu = pulse(1.6, 0.35, 2.6);
+    ['[ START GAME ]', '[ VERSUS ]', '[ OPTIONS ]', '[ QUIT (DON\'T DO IT!) ]'].forEach((m, i) =>
+      text(m, [530, 800, 1032, 1344][i], 1040, 30, white(menu), 'center', dark(menu * 0.8), 6));
+    fontWeight = '';
+  },
+};
+// A small white gamepad icon (drawn, so it looks the same on every device).
+function drawPadIcon(x, y, w, alpha) {
+  const h = w * 0.62;
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y);
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#140a28'; ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.32, -h / 2); ctx.lineTo(w * 0.32, -h / 2);
+  ctx.quadraticCurveTo(w * 0.55, -h / 2, w * 0.5, h * 0.35); ctx.quadraticCurveTo(w * 0.45, h * 0.6, w * 0.25, h * 0.2);
+  ctx.lineTo(-w * 0.25, h * 0.2); ctx.quadraticCurveTo(-w * 0.45, h * 0.6, -w * 0.5, h * 0.35);
+  ctx.quadraticCurveTo(-w * 0.55, -h / 2, -w * 0.32, -h / 2); ctx.closePath();
+  ctx.stroke(); ctx.fill();
+  ctx.fillStyle = '#140a28'; const u = w * 0.07;
+  ctx.fillRect(-w * 0.3 - u * 1.5, -u / 2, u * 3, u); ctx.fillRect(-w * 0.3 - u / 2, -u * 1.5, u, u * 3);
+  ctx.fillStyle = '#e8343f'; ctx.beginPath(); ctx.arc(w * 0.22, -u * 0.7, u * 0.75, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#23a34a'; ctx.beginPath(); ctx.arc(w * 0.34, u * 0.5, u * 0.75, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
 
 // --- Map select ------------------------------------------------------------
 const MapScene = {
@@ -1158,13 +1209,13 @@ function frame(now) {
 async function boot() {
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
   text('LOADING DERPWARS…', W / 2, H / 2, 64, '#ffe066');
-  const jobs = [loadImage('select', 'assets/bg/select.jpg'), loadImage('proj_plane', 'assets/sprites/proj_plane.png'),
+  const jobs = [loadImage('select', 'assets/bg/select.jpg'), loadImage('title', 'assets/bg/title.jpg'), loadImage('proj_plane', 'assets/sprites/proj_plane.png'),
                 loadImage('proj_shield', 'assets/sprites/proj_shield.png')];
   MAPS.forEach(m => jobs.push(loadImage(m.id, `assets/bg/${m.id}.jpg`)));
   CHARS.forEach(c => { jobs.push(loadImage(c.id, `assets/sprites/${c.id}.png`)); jobs.push(loadImage(c.id + '_portrait', `assets/sprites/${c.id}_portrait.png`)); });
   await Promise.all(jobs);
   try { startPhoneHost(); } catch (e) { console.warn('phone controllers unavailable', e); phoneNet = 'unavailable'; }
-  go(MenuScene);
+  go(TitleScene);
   requestAnimationFrame(frame);
 }
 boot();
