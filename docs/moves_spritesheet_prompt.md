@@ -125,7 +125,7 @@ Do not draw: [CHARACTER NAME], any animal, any character, faces on the items or 
 | Character | Row 1 | Row 2 | Row 3 | BITS 3-4 | Aura |
 |---|---|---|---|---|---|
 | Axe Chicken | EGG (tumbling) | SPLAT (egg breaks into yolk) | SHOCKWAVE (dust wave) | white feather | orange |
-| Boxing Panda | BAMBOO (a stalk, for the snack) | PUNCH (fist-shaped impact bursts) | LAUNCH (upward dust and stars) | tuft of black and white fur | red |
+| Boxing Panda | HEAL (green sparkles and a plus rising, for the snack) | PUNCH (impact bursts for the flurry) | LAUNCH (upward blast for the uppercut) | tuft of black and white fur | red |
 | Rocket Fox | PEBBLE (small grey rock) | DIRT (burst from the pounce landing) | SWOOSH (speed streak of the cannonball) | tuft of orange fur | yellow |
 | Bazooka Hamster | SEED (sunflower seed) | BLAST (ground blast for the recoil hop) | FIREWORK (colorful explosion) | tuft of fur | rainbow |
 | Sir Raccoon | BANANA (peel, flat on the floor then squashed) | COIN (stolen coin spinning) | WAVE (golden crescent slash) | grey fur tuft | gold |
