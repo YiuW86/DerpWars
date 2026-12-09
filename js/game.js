@@ -242,6 +242,8 @@ const phoneConnected = p => !!phone[p].conn && performance.now() - phone[p].last
 
 // QR panel (or "connected" badge) for one player, centred at x, top at y.
 function drawPhonePanel(p, x, y) {
+  // On a phone (the app or a phone browser) player 1 already has on-screen controls: no 1P code.
+  if (p === 0 && window.touchPad && window.touchPad.enabled) return;
   const size = 190;
   if (phoneConnected(p)) {
     ctx.fillStyle = 'rgba(20,10,40,0.8)'; roundRect(x - 110, y, 220, 90, 18); ctx.fill();
