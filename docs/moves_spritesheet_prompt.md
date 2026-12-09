@@ -171,7 +171,7 @@ Fast with the highest jump. The new moves use the bushy tail and the way real fo
   **Three rocks in a spread: up, straight and down. Good against jumpers.**
 - **SPECIAL 2: MOUSE POUNCE** — The classic fox hunting leap: a high arcing jump that dives nose-first into the ground. 1 crouches with ears perked, listening, 2 wiggles the bottom, 3 leaps high, body arched, 4 diving down nose-first, 5 head stuck in the ground with legs kicking in the air, 6 pops out with a mouthful of dirt.
   **Arcing dive that hits hard on landing. Stuck for a moment if it misses.**
-- **ULTIMATE: FOX CANNONBALL** — Hooks the slingshot band around its own feet and launches itself across the screen. 1 hooks the band on its feet, 2 leans far back stretching the band, 3 fully stretched, eyes wide, 4 launched forward horizontally like a rocket with speed lines, 5 crashes through with impact stars, 6 tumbles upright and waves.
+- **ULTIMATE: ROCKET RAM** — Fires the jetpack at full blast and rams forward head-first like a rocket. 1 crouch, goggles down, thrusters sputtering, 2 lifting off, 3 leaning forward with big flames, 4 flying forward horizontally, fists out, 5 crash with a big impact star, 6 sooty, dazed thumbs up.
   **Full-screen dash that bulldozes the opponent and anything in the way.**
 
 ### BAZOOKA HAMSTER (hamster, a bazooka on the shoulder)
