@@ -193,7 +193,7 @@ A noble knight who is still a trash bandit underneath. The new moves mix chivalr
   **Low hit that trips the opponent. Can't be blocked standing.**
 - **SPECIAL 1: STICKY PAWS** — The masked bandit dashes past the opponent and steals something. 1 ready, 2 sneaky tiptoe crouch, 3 dashes forward, 4 snatches with the free paw, 5 skids to a stop, 6 holds up a shiny stolen coin with a cheeky grin.
   **Dash through the opponent that steals part of their ultimate meter.**
-- **SPECIAL 2: BANANA PEEL** — Rummages in the knight's helmet like a trash can and tosses a banana peel on the floor. 1 ready, 2 takes off the helmet, 3 digs inside it, 4 tosses a banana peel forward (it leaves the paw), 5 puts the helmet back on, 6 snickers behind a paw.
+- **SPECIAL 2: BANANA PEEL** — Rummages in its belt pouch like a trash can and tosses a banana peel on the floor. 1 ready, 2 digs in the pouch, 3 holds up the peel, 4 tosses it forward and down (it leaves the paw), 5 looks at the floor with a sneaky smile, 6 snickers behind a paw.
   **Places a trap on the floor; the opponent who steps on it slips and falls.**
 - **ULTIMATE: EXCALI-BIN** — Raises the sword to the sky, it glows gold, and he unleashes a giant heroic slash. 1 kneels like a knight, 2 raises the sword with both paws, 3 sword glowing gold with sparkles, 4 huge slash forward with a golden crescent wave, 5 follow-through, cape flowing, 6 noble pose with the sword planted in the ground.
   **A golden wave that travels across the whole screen.**
