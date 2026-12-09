@@ -7,6 +7,8 @@ A couch party game with derpy animals, made for the big screen, with two mini ga
 - **On GitHub Pages:** push this folder to the `DerpWars` repo, then open **Settings → Pages → Deploy from branch → main / root**. The game will be at `https://<your-username>.github.io/DerpWars/`. Open that link in the TV's browser, or cast a browser tab to the TV.
 - **Locally:** double-click `index.html`, or for development run `powershell -ExecutionPolicy Bypass -File tools\server.ps1` and open http://localhost:8765/.
 
+- **On an Android phone (offline app):** open the repo's **Releases** page on the phone, download `DerpWars.apk` from "DerpWars APK (latest)" and open it. Android asks once to allow installs from your browser or files app; allow it, then tap Install. See "Android app" below.
+
 Press **P** for fullscreen. Browsers only allow music after the first key press or click, so the game starts with "press any button".
 
 ## Controls
@@ -87,9 +89,20 @@ The character select screen shows a QR code for each player. Scan it with a phon
 
 Best of 3 rounds, 60 seconds per round.
 
+## Android app
+
+- The APK holds the whole game (art, music, code), so it plays with no internet. It opens full screen in landscape and keeps the screen on.
+- Phones and tablets show on-screen controls for player 1: D-pad on the left, X (hit / nitro), A (jump / gas) and B (block / brake) on the right, BACK and PAUSE at the top. You can slide your thumb around the D-pad. The same controls appear when the game is opened in a phone browser.
+- A Bluetooth controller works too.
+- Player 2 can join from another phone with the QR code, but only when both phones have internet; the QR opens the controller page on GitHub Pages, so Pages has to be turned on.
+- Every push to `main` (or `main-yqef2t`) rebuilds the APK with GitHub Actions (`.github/workflows/android.yml`) and replaces the file on the Releases page. A new APK installs over the old one.
+- `tools/android/debug.keystore` is the fixed signing key that lets new builds install over old ones. It's a debug key (password `android`), fine for family sideloading, not for the Play Store.
+- To build it yourself: Node 24, JDK 21 and the Android SDK, then `npm ci`, `npm run android:setup`, `cd android && ./gradlew assembleDebug`.
+
 ## Project layout
 
-- `index.html`, `js/game.js`: the game and the fight. `js/race.js`: the kart race.
+- `index.html`, `js/game.js`: the game and the fight. `js/race.js`: the kart race. `js/touch.js`: on-screen touch controls. `js/vendor/`: PeerJS and the QR code library, kept locally so the game loads offline.
+- `package.json`, `capacitor.config.json`, `tools/build-www.js`, `tools/android-setup.sh`, `tools/android/`: the Android app wrapper.
 - `assets/bg/`: select screen and arena backgrounds. `assets/audio/`: select-screen music.
 - `assets/src/`: the original sprite sheets and character art.
 - `assets/sprites/`: transparent frame atlases, portraits and projectiles made from `assets/src` by `tools/slicer.html` (run it with the dev server and press "Slice and save" after you replace a sprite sheet). The kart sheets (`assets/src/kart_*.webp`) are cut by `tools/kart_slicer.html` into `assets/sprites/kart_*.png` and `karts.js`.

@@ -179,8 +179,13 @@ let phoneNet = 'off', phoneRoom = null;
 let phoneLayout = 'fight';
 function setPhoneLayout(layout) {
   phoneLayout = layout;
+  if (window.touchPad) window.touchPad.setLayout(layout);
   for (const ph of phone) if (ph.conn && ph.conn.open) { try { ph.conn.send({ layout }); } catch (e) {} }
 }
+// Inside the Android app the game runs from https://localhost, which a phone can't open,
+// so the QR codes point at the copy of the controller page on GitHub Pages instead.
+const IN_APP = !!window.Capacitor;
+const PAD_BASE = IN_APP ? 'https://yiuw86.github.io/DerpWars/' : location.href;
 let roomRetries = 0;
 function startPhoneHost(fresh = false) {
   if (typeof Peer === 'undefined' || typeof qrcode === 'undefined' || location.protocol === 'file:') { phoneNet = 'unavailable'; return; }
@@ -221,7 +226,7 @@ function startPhoneHost(fresh = false) {
 
 function makeQrCodes(room) {
   for (let p = 0; p < 2; p++) {
-    const url = new URL(`pad.html?room=${room}&p=${p + 1}`, location.href).href;
+    const url = new URL(`pad.html?room=${room}&p=${p + 1}`, PAD_BASE).href;
     const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
     const n = qr.getModuleCount(), cell = 8, pad = 3;
     const c = document.createElement('canvas'); c.width = c.height = (n + pad * 2) * cell;
@@ -276,6 +281,10 @@ function pollInput() {
         ph.seen[a] = ph.counts[a] || 0;
       }
       if (any) unlockAudio();
+    }
+    if (p === 0 && window.touchPad) {
+      const t = window.touchPad.read();
+      if (t) { for (const a of ACTIONS) if (t[a]) cur[a] = true; unlockAudio(); }
     }
     if (st.cpu) Object.assign(cur, st.cpu);
     st.cur = cur;
@@ -459,7 +468,7 @@ const SelectScene = {
     drawPhonePanel(0, 100, 290);
     if (game.mode === 'pvp') drawPhonePanel(1, W - 100, 290);
     text(MODES.find(m => m.id === game.mode).name + '   ·   B / BACK: MENU', 30, H - 24, 26, 'rgba(255,255,255,0.75)', 'left');
-    text('P: FULLSCREEN', W - 20, H - 24, 22, 'rgba(255,255,255,0.6)', 'right');
+    if (!window.touchPad || !window.touchPad.enabled) text('P: FULLSCREEN', W - 20, H - 24, 22, 'rgba(255,255,255,0.6)', 'right');
   },
 };
 
@@ -537,7 +546,7 @@ const MenuScene = {
       ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, H / 2 - 90, W, 180);
       text('PRESS ANY BUTTON TO START', W / 2, H / 2 + 15, 60, '#fff');
     }
-    text('P: FULLSCREEN', W - 20, H - 24, 22, 'rgba(255,255,255,0.6)', 'right');
+    if (!window.touchPad || !window.touchPad.enabled) text('P: FULLSCREEN', W - 20, H - 24, 22, 'rgba(255,255,255,0.6)', 'right');
   },
 };
 

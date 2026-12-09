@@ -1,0 +1,8 @@
+{
+  "appId": "io.github.yiuw86.derpwars",
+  "appName": "DerpWars",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#000000"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "derpwars",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DerpWars as an offline Android app (Capacitor wrapper around the web game).",
+  "scripts": {
+    "build:web": "node tools/build-www.js",
+    "android:setup": "npm run build:web && npx cap add android && bash tools/android-setup.sh && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/cli": "^9.1.1",
+    "@capacitor/core": "^9.1.1"
+  }
+}
