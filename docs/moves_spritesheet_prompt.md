@@ -183,7 +183,7 @@ The slowest fighter with the strongest shot. The new moves use the cheek pouches
   **Rapid stream of tiny projectiles: low damage each, keeps the opponent away.**
 - **SPECIAL 2: RECOIL HOP** — Points the bazooka at the ground and fires, blasting itself into the air. 1 ready, 2 points the bazooka down, 3 braces with eyes squeezed shut, 4 blast at the ground with smoke, the hamster flying up, 5 high in the air, fur blown back, 6 falling with flailing legs.
   **Escape move: a big jump up and back, with a small blast that hurts anyone close.**
-- **ULTIMATE: RIDE THE ROCKET** — Loads a giant firework rocket, climbs on top of it and rides it across the screen. 1 loads a huge rocket, 2 climbs on top, 3 lights the fuse, grinning, 4 flying forward on the rocket with sparks and flame, 5 rocket explodes in a colorful firework burst, 6 lands charred black with smoking fur, still grinning.
+- **ULTIMATE: BAZOOKA RIDE** — Flips the bazooka around, sits on it like a broomstick and fires it, riding it across the screen into a colorful firework crash. Ends scorched black, still grinning.
   **Full-screen flying explosion, the biggest damage in the game; the hamster also takes a little damage.**
 
 ### SIR RACCOON (raccoon in a knight outfit, a sword)
