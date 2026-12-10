@@ -275,9 +275,15 @@ Object.assign(PROJ, {
 // ---------------------------------------------------------------------------
 // Inputs: ▼+X light alt, ▲+X special 2, toward the foe + X special 1 (before a run charges a smash),
 // B+X (without ▼) ultimate when the meter is full. On a keyboard S is both ▼ and block, so ▼+X wins there.
+// Forgiving timing: the direction (or B) may come a moment after X, as when both are tapped "at the same time"
+// with two thumbs. X starts a normal attack, and if the direction follows within SP_BUFFER the attack turns
+// into the special (see the call in Fighter.update, which allows that during the attack's first moment).
+const SP_BUFFER = 0.15;
 Fighter.prototype.trySpecial = function (fight, opp) {
   const p = this.p;
-  if (!fight.specialsOn || !hasSpecials(this.id) || !pressed(p, 'attack')) return false;
+  if (!fight.specialsOn || !hasSpecials(this.id)) return false;
+  const late = this.atkBuf > 0 && ['down', 'up', 'left', 'right', 'block'].some(a => pressed(p, a));
+  if (!pressed(p, 'attack') && !late) return false;
   const fwd = held(p, this.facing > 0 ? 'right' : 'left');
   let key = null;
   if (held(p, 'block') && !held(p, 'down') && this.meter >= METER_MAX) key = 'ult';
@@ -286,6 +292,7 @@ Fighter.prototype.trySpecial = function (fight, opp) {
   else if (fwd && this.grounded && !this.smashReady && this.spCool <= 0) key = 'sp1';
   if (!key) return false;
   const def = SPECIALS[this.id][key];
+  this.atkBuf = 0;
   this.set('special');
   Object.assign(this, { move: key, mf: 0, mft: 0, mtick: 0, mhold: 0, mdone: false, armor: !!def.armor, runT: 0 });
   if (this.grounded) this.vx = 0;

@@ -856,7 +856,7 @@ class Fighter {
     this.blockFlash = 0; this.atkFrame = 0; this.refill = 0;
     // Special moves (js/specials.js): current move, its frame and timers, slowdown from an egg.
     this.spCool = 0; this.slow = 0; this.move = null; this.mf = 0; this.mft = 0; this.mtick = 0; this.mhold = 0; this.mdone = false;
-    this.ghost = false; this.armor = false; this.dodgeProj = false;
+    this.ghost = false; this.armor = false; this.dodgeProj = false; this.atkBuf = 0;
   }
   randomFidgetWait() { return FIDGET_EVERY[0] + rand() * (FIDGET_EVERY[1] - FIDGET_EVERY[0]); }
   get smashReady() { return this.runT >= SMASH_RUN && this.grounded; }
@@ -879,7 +879,12 @@ class Fighter {
     if (free && ['idle', 'walk', 'land'].includes(this.state)) this.facing = opp.x > this.x ? 1 : -1;
 
     // Special moves come first (▼/▲/toward + X, B + X), so they win over block, jump and the normal attack.
-    if (canAct && (free || this.state === 'block' || this.state === 'jumpStart') && this.trySpecial && this.trySpecial(fight, opp)) free = false;
+    // A normal attack that started a moment ago can still turn into a special (the direction came just after X).
+    if (this.trySpecial) {
+      this.atkBuf = pressed(p, 'attack') ? SP_BUFFER : Math.max(0, this.atkBuf - dt); // time left to add the direction after X
+      const cancel = this.state === 'attack' && this.t < SP_BUFFER && !this.smash;
+      if (canAct && (free || cancel || this.state === 'block' || this.state === 'jumpStart') && this.trySpecial(fight, opp)) free = false;
+    }
 
     // Block: hold B on the ground. You can't move or attack while blocking.
     if (canAct && free && this.grounded && held(p, 'block')) {
@@ -1399,7 +1404,8 @@ const FightScene = {
     if (game.mode === 'practice') {
       text('∞', W / 2, 92, 80, '#fff');
       ctx.fillStyle = 'rgba(20,10,40,0.7)'; roundRect(W / 2 - 860, H - 82, 1720, 60, 20); ctx.fill();
-      text('JUMP TWICE: DOUBLE JUMP   ·   ATTACK IN THE AIR: HANG + COMBO   ·   RUN, THEN ATTACK: SMASH!   ·   HOLD B: BLOCK', W / 2, H - 52, 26, '#ffe066');
+      text(this.specialsOn ? 'SPECIALS:  ▼ + X   ·   ▶ (TOWARD) + X   ·   ▲ + X   ·   ULTIMATE (FULL METER): B + X   ·   RUN, THEN X: SMASH!'
+        : 'JUMP TWICE: DOUBLE JUMP   ·   ATTACK IN THE AIR: HANG + COMBO   ·   RUN, THEN ATTACK: SMASH!   ·   HOLD B: BLOCK', W / 2, H - 52, 26, '#ffe066');
     } else text(String(Math.ceil(this.timer)), W / 2, 92, 66, this.timer < 10 ? '#ff6a3d' : '#fff');
   },
   draw() {
