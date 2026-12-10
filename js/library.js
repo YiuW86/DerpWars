@@ -348,7 +348,7 @@ const MoveListScene = {
     if (this.moves.length > vis) text((this.top > 0 ? '▲ ' : '') + 'MORE' + (this.top + vis < this.moves.length ? ' ▼' : ''), lx + lw / 2, ly + vis * rowH + 8, 20, '#c8b8ff');
     if (!hasSpecials(c.id)) {
       ctx.fillStyle = 'rgba(70,30,90,0.9)'; roundRect(lx, ly + 6 * rowH, lw, 150, 18); ctx.fill();
-      wrapText('SPECIAL MOVES COMING SOON: this fighter\'s special-move pictures aren\'t drawn yet. Until then, fights with ' + c.name + ' are played without specials.', lx + 20, ly + 6 * rowH + 36, lw - 40, 24, '#ffb3c8', 32, 4);
+      wrapText('SPECIAL MOVES COMING SOON: this fighter\'s special-move pictures aren\'t drawn yet. Until then ' + c.name + ' has no specials (the other fighter still has theirs).', lx + 20, ly + 6 * rowH + 36, lw - 40, 24, '#ffb3c8', 32, 4);
     }
     // Live demo.
     const rx = 770, rw = 1120, dh = 560, ry = 90;

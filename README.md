@@ -74,14 +74,14 @@ Press B / back on the character select screen to return to the menu.
 
 ### Special moves
 
-Axe Chicken, Boxing Panda, Rocket Fox, Bazooka Hamster and Sir Raccoon each have four special moves. Shield Frog and Paper Cat don't have theirs yet (their sprite sheets aren't drawn), so **a fight with the frog or the cat in it is played without specials or meters**.
+Axe Chicken, Boxing Panda, Rocket Fox, Bazooka Hamster and Sir Raccoon each have four special moves. Shield Frog and Paper Cat don't have theirs yet (their sprite sheets aren't drawn), so they have no specials and no ULT meter; their opponent still has all of theirs.
 
 | Input | Move | Notes |
 |---|---|---|
 | ▼ + X | Light alt | A second quick attack, on the ground. |
 | Toward the foe + X | Special 1 | Press it while walking, before the run charges a smash. 3 s cooldown (shared with special 2; "SP 3" under the meter counts down). |
 | ▲ + X | Special 2 | Also works right after a jump. 3 s cooldown. |
-| B + X | Ultimate | Only with a full ULT meter ("ULT READY!"). The meter, under the health bar, fills as you hit (and a bit when you get hit) and is kept between rounds. An ultimate can't be interrupted: hits only do damage. |
+| B + X | Ultimate | Only with a full ULT meter ("ULT READY!"). The meter, under the health bar, fills as you hit (and a bit when you get hit) and is kept between rounds. An ultimate can't be interrupted: hits only do damage. In Practice the meter refills by itself in 4 s. |
 
 On a keyboard S is both ▼ and block, so S + F is the light alt; use G + F for the ultimate. On a gamepad the D-pad ▼ also blocks, so use the B button (or a bumper) + X for the ultimate.
 

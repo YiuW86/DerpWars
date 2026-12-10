@@ -1,6 +1,6 @@
 // DerpWars — special moves: light alt (▼+X), special 1 (▶+X toward the foe), special 2 (▲+X) and the ultimate
 // (B+X with a full meter). Only fighters with a MOVES and an FX sprite sheet have them (assets/sprites/moves.js);
-// a fight with anyone who has none (frog, cat for now) is played without specials and meters.
+// fighters without them (frog, cat for now) just have none and no meter; their opponent still has theirs.
 // Loaded after game.js and uses its globals (Fighter, FightScene, PROJ, BODY_H, GROUND, rand, sfx, …).
 'use strict';
 
@@ -365,6 +365,7 @@ FightScene.updateExtras = function (dt) {
   this.traps = this.traps.filter(tr => tr.t < 12 && !(tr.slip > 0.5));
   for (const f of this.f) {
     f.spCool = Math.max(0, (f.spCool || 0) - dt);
+    if (game.mode === 'practice' && this.phase === 'fight' && f.state !== 'special') f.meter = Math.min(METER_MAX, f.meter + 25 * dt); // practice: the ULT meter refills by itself
     if (f.slow > 0) {
       f.slow -= dt;
       if (rand() < dt * 8) this.fx.push({ x: f.x + (rand() - 0.5) * 80, y: f.y - BODY_H * (0.4 + rand() * 0.4), vx: 0, vy: 0, t: 0, life: 0.5, color: '#ffd23f', r: 7 });

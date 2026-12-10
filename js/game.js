@@ -1119,8 +1119,8 @@ const FightScene = {
     rng.s = game.mode === 'online' ? game.seed | 0 : (Math.random() * 2147483647) | 0;
     this.exit = false;
     this.f = [new Fighter(game.picks[0], 0, 520), new Fighter(game.picks[1], 1, W - 520)];
-    // Special moves only when both fighters have them (frog and cat don't have their sheets yet).
-    this.specialsOn = typeof hasSpecials === 'function' && game.picks.every(hasSpecials);
+    // Special moves for every fighter that has them (frog and cat don't have their sheets yet, so they have none).
+    this.specialsOn = typeof hasSpecials === 'function' && game.picks.some(hasSpecials);
     // VS PC: the CPU drives player 2. Practice: the dummy gets "nothing pressed", so it stands still.
     input[1].cpu = game.mode === 'pvp' || game.mode === 'online' ? null : Object.fromEntries(ACTIONS.map(a => [a, false]));
     this.cpuState = { t: 0, retreat: 0, block: 0, nap: 0 };
@@ -1393,7 +1393,7 @@ const FightScene = {
       const who = game.mode === 'online' ? (i === onlineMe() ? 'YOU' : 'RIVAL') : (i === 1 && game.mode !== 'pvp' ? CPU_NAME() : (i + 1) + 'P');
       const label = who + ' · ' + f.c.name;
       text(label, i === 0 ? x : x + barW, y + barH + 40, 34, P_COLORS[i], i === 0 ? 'left' : 'right');
-      if (this.specialsOn) this.drawMeter(f, i === 0 ? x : x + barW - 360, y + barH + 76, 360, i === 1);
+      if (this.specialsOn && hasSpecials(f.id)) this.drawMeter(f, i === 0 ? x : x + barW - 360, y + barH + 76, 360, i === 1);
       for (let k = 0; k < WINS_NEEDED; k++) {
         const cx = i === 0 ? x + barW - 20 - k * 40 : x + 20 + k * 40;
         ctx.fillStyle = k < f.wins ? '#ffe066' : 'rgba(255,255,255,0.25)';
@@ -1404,7 +1404,7 @@ const FightScene = {
     if (game.mode === 'practice') {
       text('∞', W / 2, 92, 80, '#fff');
       ctx.fillStyle = 'rgba(20,10,40,0.7)'; roundRect(W / 2 - 860, H - 82, 1720, 60, 20); ctx.fill();
-      text(this.specialsOn ? 'SPECIALS:  ▼ + X   ·   ▶ (TOWARD) + X   ·   ▲ + X   ·   ULTIMATE (FULL METER): B + X   ·   RUN, THEN X: SMASH!'
+      text(this.specialsOn && hasSpecials(this.f[0].id) ? 'SPECIALS:  ▼ + X   ·   ▶ (TOWARD) + X   ·   ▲ + X   ·   ULTIMATE (FULL METER): B + X   ·   RUN, THEN X: SMASH!'
         : 'JUMP TWICE: DOUBLE JUMP   ·   ATTACK IN THE AIR: HANG + COMBO   ·   RUN, THEN ATTACK: SMASH!   ·   HOLD B: BLOCK', W / 2, H - 52, 26, '#ffe066');
     } else text(String(Math.ceil(this.timer)), W / 2, 92, 66, this.timer < 10 ? '#ff6a3d' : '#fff');
   },
